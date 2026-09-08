@@ -13,7 +13,7 @@ export async function POST(request) {
     }
 
     try {
-        const { email, role, username } = await request.json();
+        const { email, role, username, department } = await request.json();
 
         if (!email) {
             return NextResponse.json({ error: 'Email is required' }, { status: 400 });
@@ -39,6 +39,7 @@ export async function POST(request) {
                 username: username || null,
                 password: null, // Explicitly set to null - user will set during setup
                 role: role || 'USER',
+                department: department || null,
                 status: 'PENDING',
                 inviteToken,
                 inviteExpires,

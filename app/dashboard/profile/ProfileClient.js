@@ -4,22 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import LogoutButton from '@/components/LogoutButton';
 import { formatFullName } from '@/lib/user';
-
-const DEPARTMENT_LABELS = {
-    accounts: 'Accounts Team',
-    design: 'Designer Team',
-    it: 'IT Team',
-    hr: 'HR',
-    coders: 'Coders',
-    management: 'Main Sir — CEO / Founder / Partner',
-    sales: 'Sales Team',
-    marketing: 'Marketing Team',
-    support: 'Support Team',
-    operations: 'Operations',
-    finance: 'Finance',
-    legal: 'Legal',
-    other: 'Other',
-};
+import { getDepartmentLabel } from '@/lib/departments';
 
 export default function ProfileClient({ user }) {
     const displayName = formatFullName(user) || 'User';
@@ -59,7 +44,7 @@ export default function ProfileClient({ user }) {
                                 <div className="flex items-center gap-2 mt-1 flex-wrap">
                                     {user.department && (
                                         <span className="text-xs font-medium bg-muted/60 border border-border px-2.5 py-0.5 rounded-full text-foreground">
-                                            {DEPARTMENT_LABELS[user.department] || user.department}
+                                            {getDepartmentLabel(user.department)}
                                         </span>
                                     )}
                                     {user.location && (
@@ -131,7 +116,7 @@ export default function ProfileClient({ user }) {
                             <InfoRow label="Security Status" value={user.status} color={user.status === 'ACTIVE' ? 'text-green-500' : 'text-red-500'} />
                             {user.phoneNumber && <InfoRow label="Phone" value={user.phoneNumber} isMono />}
                             {user.department && (
-                                <InfoRow label="Department" value={DEPARTMENT_LABELS[user.department] || user.department} />
+                                <InfoRow label="Department" value={getDepartmentLabel(user.department)} />
                             )}
                             {user.location && <InfoRow label="Location" value={user.location} />}
                         </div>

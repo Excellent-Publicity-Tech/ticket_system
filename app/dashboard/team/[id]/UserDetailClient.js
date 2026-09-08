@@ -6,23 +6,7 @@ import Link from 'next/link';
 import { ArrowLeft, Edit, Save, Activity, BookOpen, Package, MessageSquare, Ticket, FileText, Phone, MapPin, Building2 } from 'lucide-react';
 import { toast } from 'sonner';
 
-const DEPARTMENTS = [
-    { value: 'accounts', label: 'Accounts Team' },
-    { value: 'design', label: 'Designer Team' },
-    { value: 'it', label: 'IT Team' },
-    { value: 'hr', label: 'HR' },
-    { value: 'coders', label: 'Coders' },
-    { value: 'management', label: 'Main Sir — CEO / Founder / Partner' },
-    { value: 'sales', label: 'Sales Team' },
-    { value: 'marketing', label: 'Marketing Team' },
-    { value: 'support', label: 'Support Team' },
-    { value: 'operations', label: 'Operations' },
-    { value: 'finance', label: 'Finance' },
-    { value: 'legal', label: 'Legal' },
-    { value: 'other', label: 'Other' },
-];
-
-const DEPT_LABEL = (v) => DEPARTMENTS.find(d => d.value === v)?.label || v;
+import { DEPARTMENTS, getDepartmentLabel } from '@/lib/departments';
 
 export default function UserDetailClient({ currentUser, targetUser, signatures = [], suggestedSlug = null }) {
     const router = useRouter();
@@ -250,7 +234,7 @@ export default function UserDetailClient({ currentUser, targetUser, signatures =
                         {targetUser.department && (
                             <div className="flex items-center gap-2 text-sm text-muted-foreground">
                                 <Building2 className="w-4 h-4" />
-                                <span className="font-medium">{DEPT_LABEL(targetUser.department)}</span>
+                                <span className="font-medium">{getDepartmentLabel(targetUser.department)}</span>
                             </div>
                         )}
                         {targetUser.location && (

@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma';
 import { notFound } from 'next/navigation';
 import { maskEmail, maskName, maskPhone } from '@/lib/mask';
 import { SIGNATURES } from '@/lib/email-signatures';
+import { getCurrentUser } from '@/lib/session';
 import ReportClient from './ReportClient';
 
 // Same rule the signature list was generated with, so a person's name maps to
@@ -36,6 +37,13 @@ export async function generateMetadata({ params }) {
 export default async function PublicReportPage({ params }) {
     const { pid } = await params;
     if (!pid) notFound();
+
+    // Logged-in ADMIN/AGENT viewers get a couple of shortcuts on this
+    // otherwise-public page: edit the device's details and open the
+    // ticket-creation form pre-linked to this device. Never blocks or
+    // slows down the public flow for everyone else.
+    const currentUser = await getCurrentUser();
+    const isStaff = Boolean(currentUser) && (currentUser.role === 'ADMIN' || currentUser.role === 'AGENT');
 
     const item = await prisma.inventoryItem.findUnique({
         where: { pid },
@@ -141,8 +149,36 @@ export default async function PublicReportPage({ params }) {
         select: { id: true, label: true },
     });
 
+    // Staff-only: the editable fields + the user picklist, so the "Staff
+    // tools" panel can fix an assignment or hardware detail inline instead
+    // of linking out. Deliberately trimmed to what the quick-edit form
+    // actually uses — no need to ship price/warranty/notes/etc. to the
+    // client for a page that's public by default.
+    const staffUsers = isStaff
+        ? await prisma.user.findMany({
+            select: { id: true, username: true, email: true },
+            orderBy: { username: 'asc' },
+        })
+        : null;
+
     const data = {
         commonProblems,
+        admin: isStaff
+            ? {
+                itemId: item.id,
+                item: {
+                    userId: item.userId,
+                    assignedUser: item.assignedUser,
+                    department: item.department,
+                    location: item.location,
+                    brand: item.brand,
+                    model: item.model,
+                    serialNumber: item.serialNumber,
+                    os: item.os,
+                },
+                users: staffUsers,
+            }
+            : null,
         device: {
             pid: item.pid,
             type: item.type,
@@ -157,6 +193,18 @@ export default async function PublicReportPage({ params }) {
             nameMasked: personName ? maskName(personName) : null,
             emailMasked: personEmail ? maskEmail(personEmail) : null,
             phoneMasked: personPhone ? maskPhone(personPhone) : null,
+            // Staff already have legitimate access to this data elsewhere
+            // (Team, Inventory) — no reason to make them OTP-verify their
+            // own colleague's contact info. Only populated for ADMIN/AGENT.
+            staffUnmasked: isStaff
+                ? {
+                    name: personName,
+                    email: personEmail,
+                    phone: personPhone,
+                    department: item.department || item.user?.department || null,
+                    location: item.location || null,
+                }
+                : null,
             hasName: Boolean(personName),
             hasEmail: Boolean(personEmail),
             hasPhone: Boolean(personPhone),

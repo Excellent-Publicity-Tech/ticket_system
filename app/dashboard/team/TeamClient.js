@@ -5,27 +5,13 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
     ChevronDown, Check, Users, MailOpen, UserRoundX, Inbox, Download, Search,
-    MoreVertical, Link2, ShieldCheck, ShieldOff, Trash2, Copy,
+    MoreVertical, Link2, ShieldCheck, ShieldOff, Trash2, Copy, Plus, X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import BulkTeamUpload from '@/components/BulkTeamUpload';
-
-const DEPT_LABELS = {
-    accounts: 'Accounts',
-    design: 'Design',
-    it: 'IT',
-    hr: 'HR',
-    coders: 'Coders',
-    management: 'Management',
-    sales: 'Sales',
-    marketing: 'Marketing',
-    support: 'Support',
-    operations: 'Operations',
-    finance: 'Finance',
-    legal: 'Legal',
-    other: 'Other',
-};
+import { DEPARTMENTS, getDepartmentLabel } from '@/lib/departments';
+import { formatFullName } from '@/lib/user';
 
 export default function TeamClient({ user, initialUsers = [], initialRequests = [] }) {
     const router = useRouter();
@@ -38,6 +24,8 @@ export default function TeamClient({ user, initialUsers = [], initialRequests = 
     const [inviteRole, setInviteRole] = useState('USER');
     const [roleFilter, setRoleFilter] = useState('ALL');
     const [statusFilter, setStatusFilter] = useState('ALL');
+    const [showAddUser, setShowAddUser] = useState(false);
+    const [addUserLoading, setAddUserLoading] = useState(false);
 
     useEffect(() => {
         setUsers(initialUsers);
@@ -76,14 +64,19 @@ export default function TeamClient({ user, initialUsers = [], initialRequests = 
 
             const data = await res.json();
             if (res.ok) {
-                if (data.results && data.results.failed && data.results.failed.length > 0) {
-                    const failedEmails = data.results.failed.map(f => f.email).join(', ');
-                    toast.error(`Failed for: ${failedEmails}`);
+                const failed = data.results?.failed || [];
+                const succeeded = data.results?.successful?.length ?? 1;
+
+                if (failed.length > 0) {
+                    toast.error(`Failed for: ${failed.map(f => f.email).join(', ')}`);
                 } else {
                     toast.success(`Invitation${emails.length > 1 ? 's' : ''} sent successfully.`);
                     setInviteEmail('');
-                    router.refresh();
                 }
+                // Refresh whenever at least one user was actually created —
+                // a partial failure used to leave the new rows off the roster
+                // until a manual reload.
+                if (succeeded > 0) router.refresh();
             } else {
                 toast.error(data.error || 'Failed to send invite.');
             }
@@ -91,6 +84,38 @@ export default function TeamClient({ user, initialUsers = [], initialRequests = 
             toast.error(error.message || 'An unexpected error occurred.');
         } finally {
             setLoading(false);
+        }
+    };
+
+    // Quick single-user add from the Fleet Members tab — same invite
+    // mechanism as "Provision Access" (creates a PENDING user + emails a
+    // setup link), just without switching tabs, and with department
+    // set up front so the roster reads correctly right away.
+    const handleAddUser = async (form) => {
+        setAddUserLoading(true);
+        try {
+            const res = await fetch('/api/admin/invite', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    email: form.email.trim(),
+                    username: form.username.trim() || undefined,
+                    role: form.role,
+                    department: form.department || undefined,
+                }),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                toast.error(data.error || 'Failed to add user.');
+                return;
+            }
+            toast.success('User added — invite email sent.');
+            setShowAddUser(false);
+            router.refresh();
+        } catch (error) {
+            toast.error('An unexpected error occurred.');
+        } finally {
+            setAddUserLoading(false);
         }
     };
 
@@ -189,7 +214,10 @@ export default function TeamClient({ user, initialUsers = [], initialRequests = 
 
     const filteredUsers = users.filter(u => {
         const query = search.toLowerCase().trim();
+        // Match on the same name we display — bulk-imported / invited users
+        // often have no `username`, so searching that alone missed them.
         const matchesSearch = !query ||
+            formatFullName(u).toLowerCase().includes(query) ||
             u.username?.toLowerCase().includes(query) ||
             u.email?.toLowerCase().includes(query);
 
@@ -237,6 +265,13 @@ export default function TeamClient({ user, initialUsers = [], initialRequests = 
                     </div>
                     {activeTab === 'members' && (
                         <div className="flex flex-wrap items-center gap-3">
+                            <button
+                                onClick={() => setShowAddUser(true)}
+                                className="h-10 px-5 bg-primary text-primary-foreground rounded-full text-sm font-semibold hover:opacity-90 transition-all flex items-center gap-2 shadow-lg shadow-black/5 active:scale-95 whitespace-nowrap"
+                            >
+                                <Plus className="w-4 h-4" />
+                                Add User
+                            </button>
                             <BulkTeamUpload />
                             <button
                                 onClick={handleExport}
@@ -329,7 +364,7 @@ export default function TeamClient({ user, initialUsers = [], initialRequests = 
                                                     label="Status"
                                                     value={statusFilter}
                                                     onChange={setStatusFilter}
-                                                    options={['ACTIVE', 'INACTIVE', 'PENDING']}
+                                                    options={['ACTIVE', 'PENDING', 'SUSPENDED']}
                                                 />
                                             </th>
                                             <th className="px-6 py-4 text-xs font-bold text-muted-foreground uppercase tracking-wider text-right">Actions</th>
@@ -366,15 +401,17 @@ export default function TeamClient({ user, initialUsers = [], initialRequests = 
                                                 </td>
                                             </tr>
                                         ) : (
-                                            filteredUsers.map(u => (
+                                            filteredUsers.map(u => {
+                                                const displayName = formatFullName(u);
+                                                return (
                                                 <tr key={u.id} className="hover:bg-muted/20 transition-colors group">
                                                     <td className="px-6 py-4">
                                                         <div className="flex items-center gap-3">
                                                             <div className="w-8 h-8 rounded-full bg-primary/10 border border-border flex items-center justify-center text-[10px] font-bold text-primary transition-transform group-hover:scale-110">
-                                                                {u.username?.[0]?.toUpperCase() || 'U'}
+                                                                {displayName[0]?.toUpperCase() || 'U'}
                                                             </div>
                                                             <div>
-                                                                <p className="text-sm font-semibold text-foreground">{u.username}</p>
+                                                                <p className="text-sm font-semibold text-foreground">{displayName}</p>
                                                                 <p className="text-xs text-muted-foreground">{u.email}</p>
                                                             </div>
                                                         </div>
@@ -382,7 +419,7 @@ export default function TeamClient({ user, initialUsers = [], initialRequests = 
                                                     <td className="px-6 py-4">
                                                         {u.department ? (
                                                             <span className="text-xs font-medium bg-muted/60 border border-border px-2.5 py-0.5 rounded-full text-foreground whitespace-nowrap">
-                                                                {DEPT_LABELS[u.department] || u.department}
+                                                                {getDepartmentLabel(u.department)}
                                                             </span>
                                                         ) : (
                                                             <span className="text-[10px] text-muted-foreground/50 italic">—</span>
@@ -409,7 +446,8 @@ export default function TeamClient({ user, initialUsers = [], initialRequests = 
                                                         </div>
                                                     </td>
                                                 </tr>
-                                            ))
+                                                );
+                                            })
                                         )}
                                     </tbody>
                                 </table>
@@ -532,6 +570,14 @@ export default function TeamClient({ user, initialUsers = [], initialRequests = 
                     )}
                 </div>
             </div>
+
+            {showAddUser && (
+                <AddUserModal
+                    loading={addUserLoading}
+                    onClose={() => setShowAddUser(false)}
+                    onSubmit={handleAddUser}
+                />
+            )}
         </div>
     );
 }
@@ -704,6 +750,124 @@ function FilterTag({ label, onClear }) {
         <div className="flex items-center gap-1.5 px-2 py-1 bg-muted/30 border border-border rounded-md text-[10px] font-semibold text-muted-foreground">
             <span>{label}</span>
             <button onClick={onClear} className="hover:text-foreground transition-colors focus:outline-none focus:ring-1 focus:ring-ring rounded-full p-0.5" type="button">✕</button>
+        </div>
+    );
+}
+
+/**
+ * Quick "Add User" modal on the Fleet Members tab. Creates a PENDING user
+ * and emails a setup link — same mechanism as the "Provision Access" tab,
+ * just reachable in one click without leaving the roster view.
+ */
+function AddUserModal({ loading, onClose, onSubmit }) {
+    const [email, setEmail] = useState('');
+    const [username, setUsername] = useState('');
+    const [role, setRole] = useState('USER');
+    const [department, setDepartment] = useState('');
+
+    const handleSubmit = (e) => {
+        e.preventDefault();
+        if (!email.trim()) return;
+        onSubmit({ email, username, role, department });
+    };
+
+    return (
+        <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
+            onClick={onClose}
+        >
+            <div
+                className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl animate-in zoom-in-95 duration-200"
+                onClick={(e) => e.stopPropagation()}
+            >
+                <div className="flex items-start justify-between mb-6">
+                    <div className="space-y-1">
+                        <h2 className="text-lg font-bold text-foreground tracking-tight">Add User</h2>
+                        <p className="text-xs text-muted-foreground">Creates the account and emails a setup link.</p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="h-8 w-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-all"
+                        aria-label="Close"
+                    >
+                        <X className="w-4 h-4" />
+                    </button>
+                </div>
+
+                <form onSubmit={handleSubmit} className="space-y-5">
+                    <div className="space-y-2">
+                        <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Email</label>
+                        <input
+                            type="email"
+                            required
+                            autoFocus
+                            placeholder="name@excellentpublicity.com"
+                            className="w-full h-11 bg-background border border-border rounded-xl px-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-foreground/30 transition-all"
+                            value={email}
+                            onChange={(e) => setEmail(e.target.value)}
+                        />
+                    </div>
+
+                    <div className="space-y-2">
+                        <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Username <span className="normal-case font-normal text-muted-foreground/70">— optional</span></label>
+                        <input
+                            type="text"
+                            placeholder="e.g. karan.sharma"
+                            className="w-full h-11 bg-background border border-border rounded-xl px-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-foreground/30 transition-all"
+                            value={username}
+                            onChange={(e) => setUsername(e.target.value)}
+                        />
+                    </div>
+
+                    <div className="space-y-2">
+                        <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Department <span className="normal-case font-normal text-muted-foreground/70">— optional</span></label>
+                        <select
+                            className="w-full h-11 bg-background border border-border rounded-xl px-4 text-sm text-foreground focus:outline-none focus:border-foreground/30 transition-all"
+                            value={department}
+                            onChange={(e) => setDepartment(e.target.value)}
+                        >
+                            <option value="">—</option>
+                            {DEPARTMENTS.map((d) => (
+                                <option key={d.value} value={d.value}>{d.label}</option>
+                            ))}
+                        </select>
+                    </div>
+
+                    <div className="space-y-3">
+                        <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Role</label>
+                        <div className="grid grid-cols-3 gap-2">
+                            {['USER', 'AGENT', 'ADMIN'].map((r) => (
+                                <button
+                                    key={r}
+                                    type="button"
+                                    onClick={() => setRole(r)}
+                                    className={`h-10 rounded-xl border text-xs font-bold transition-all ${role === r ? 'bg-primary/5 border-primary text-primary' : 'bg-background border-border text-muted-foreground hover:border-foreground/20'}`}
+                                >
+                                    {r}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="flex items-center gap-3 pt-2">
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            className="flex-1 h-11 rounded-full border border-border text-sm font-semibold text-foreground hover:bg-muted/60 transition-all"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="submit"
+                            disabled={loading || !email.trim()}
+                            className="flex-1 h-11 bg-foreground text-background rounded-full text-sm font-semibold hover:opacity-90 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
+                        >
+                            {loading ? 'Adding…' : 'Add User'}
+                        </button>
+                    </div>
+                </form>
+            </div>
         </div>
     );
 }

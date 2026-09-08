@@ -22,16 +22,13 @@ export default async function TeamPage() {
         select: {
             id: true,
             username: true,
+            firstName: true,
+            lastName: true,
             email: true,
+            department: true,
             role: true,
             status: true,
             createdAt: true,
-            _count: {
-                select: {
-                    tickets: true,
-                    inventory: true
-                }
-            }
         },
         orderBy: { createdAt: 'desc' }
     });

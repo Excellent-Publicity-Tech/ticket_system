@@ -9,6 +9,12 @@ cloudinary.config({
     api_secret: process.env.CLOUDINARY_API_SECRET,
 });
 
+// This endpoint is public (hit by the unauthenticated QR report page too),
+// so keep a server-side ceiling even though the client already checks —
+// a caller hitting the API directly shouldn't be able to push arbitrarily
+// large files. Keep in sync with MAX_FILE_SIZE_MB in ReportClient.js.
+const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
+
 export async function POST(request) {
     try {
         const user = await getCurrentUser();
@@ -30,12 +36,22 @@ export async function POST(request) {
             return NextResponse.json({ error: 'No file provided' }, { status: 400 });
         }
 
+        if (file.size > MAX_UPLOAD_BYTES) {
+            return NextResponse.json(
+                { error: `File is too large. Max size is ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB.` },
+                { status: 413 },
+            );
+        }
+
         const arrayBuffer = await file.arrayBuffer();
         const buffer = Buffer.from(arrayBuffer);
 
         const result = await new Promise((resolve, reject) => {
             cloudinary.uploader.upload_stream(
-                { folder: 'ticket_system_uploads' },
+                // 'auto' detects image vs. video vs. raw — required for video
+                // uploads to process correctly (the default 'image' resource
+                // type rejects video files).
+                { folder: 'ticket_system_uploads', resource_type: 'auto' },
                 (error, result) => {
                     if (error) {
                         reject(error);

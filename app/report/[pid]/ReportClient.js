@@ -1,12 +1,19 @@
 'use client';
 
 import { useState, useRef } from 'react';
+import { useRouter } from 'next/navigation';
 import {
     Camera, Send, Loader2, ChevronDown, ChevronUp, ShieldCheck,
     Mail, Phone, User, Laptop2, MapPin, Building2, CheckCircle2, AlertCircle,
-    RotateCcw, QrCode, Sparkles, KeyRound, CheckCircle,
+    RotateCcw, QrCode, Sparkles, KeyRound, CheckCircle, Settings, Check,
 } from 'lucide-react';
 import EmailSignatureCta from '@/components/EmailSignatureCta';
+
+// Matches the server-side caps: /api/quick-report keeps at most 6
+// attachment URLs per ticket, and /api/upload rejects anything over
+// MAX_FILE_SIZE_MB per file. Keep these in sync with those routes.
+const MAX_FILES = 6;
+const MAX_FILE_SIZE_MB = 100;
 
 /**
  * /report/[pid] — public scan landing page
@@ -19,6 +26,7 @@ import EmailSignatureCta from '@/components/EmailSignatureCta';
  *   2. The expandable details card (masked, with OTP reveal)
  */
 export default function ReportClient({ initial }) {
+    const router = useRouter();
     const commonProblems = Array.isArray(initial.commonProblems) ? initial.commonProblems : [];
     const [problem, setProblem] = useState('');
     const [description, setDescription] = useState('');
@@ -44,15 +52,21 @@ export default function ReportClient({ initial }) {
     const [activateTarget, setActivateTarget] = useState('');
 
     const { device, person } = initial;
+    const admin = initial.admin || null;
+    const [adminEditOpen, setAdminEditOpen] = useState(false);
+    // Staff (ADMIN/AGENT) get the real contact info straight from the
+    // server — no reason to make them OTP-verify a colleague's details
+    // they already have legitimate access to via Team/Inventory.
+    const resolvedPerson = person.staffUnmasked || revealedPerson;
     const deviceTitle = [device.brand, device.model].filter(Boolean).join(' ');
 
     async function onFileChange(e) {
         const picked = Array.from(e.target.files || []);
         if (picked.length === 0) return;
-        const limited = picked.slice(0, 3);
-        const oversize = limited.find((f) => f.size > 5 * 1024 * 1024);
+        const limited = picked.slice(0, MAX_FILES);
+        const oversize = limited.find((f) => f.size > MAX_FILE_SIZE_MB * 1024 * 1024);
         if (oversize) {
-            setError('One of the photos is over 5 MB — please pick a smaller one.');
+            setError(`One of the files is over ${MAX_FILE_SIZE_MB} MB — please pick a smaller one.`);
             return;
         }
         setFiles(limited);
@@ -236,6 +250,39 @@ export default function ReportClient({ initial }) {
                     </div>
                 </header>
 
+                {/* Admin tools — only rendered server-side when the viewer is
+                    logged in as ADMIN/AGENT. A quick, on-page way to fix the
+                    device's assignment or hardware details without leaving
+                    the scan flow. */}
+                {admin && (
+                    <section className="admin-card">
+                        <button
+                            type="button"
+                            onClick={() => setAdminEditOpen((v) => !v)}
+                            aria-expanded={adminEditOpen}
+                            className="admin-card-trigger"
+                        >
+                            <span className="admin-card-title">
+                                <ShieldCheck className="w-3.5 h-3.5" />
+                                Staff tools
+                            </span>
+                            <span className="admin-card-trigger-hint">
+                                <Settings className="w-3.5 h-3.5" />
+                                {adminEditOpen ? 'Close' : 'Edit device'}
+                                {adminEditOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                            </span>
+                        </button>
+
+                        {adminEditOpen && (
+                            <AdminEditPanel
+                                admin={admin}
+                                onSaved={() => router.refresh()}
+                                onClose={() => setAdminEditOpen(false)}
+                            />
+                        )}
+                    </section>
+                )}
+
                 {/* The form */}
                 <form onSubmit={onSubmit} className="space-y-6">
                     <div className="space-y-3">
@@ -280,13 +327,12 @@ export default function ReportClient({ initial }) {
                     <div className="space-y-3">
                         <div className="form-label">
                             <span className="form-label-step">02</span>
-                            <span className="form-label-text">Add a photo <span className="text-muted-foreground font-normal normal-case tracking-normal">— optional</span></span>
+                            <span className="form-label-text">Add photos or a video <span className="text-muted-foreground font-normal normal-case tracking-normal">— optional</span></span>
                         </div>
                         <input
                             ref={fileRef}
                             type="file"
-                            accept="image/*"
-                            capture="environment"
+                            accept="image/*,video/*"
                             multiple
                             onChange={onFileChange}
                             className="hidden"
@@ -299,21 +345,31 @@ export default function ReportClient({ initial }) {
                             <Camera className="w-5 h-5" />
                             <span className="text-sm font-medium">
                                 {files.length === 0
-                                    ? 'Take a photo or pick from gallery'
-                                    : `${files.length} photo${files.length > 1 ? 's' : ''} attached`}
+                                    ? 'Take a photo/video or pick from gallery'
+                                    : `${files.length} of ${MAX_FILES} attached — add more`}
                             </span>
                         </button>
                         {files.length > 0 && (
                             <div className="flex gap-2 flex-wrap">
                                 {files.map((f, i) => {
                                     const u = URL.createObjectURL(f);
+                                    const isVideo = f.type.startsWith('video/');
                                     return (
-                                        <img
-                                            key={i}
-                                            src={u}
-                                            alt={`Attached ${i + 1}`}
-                                            className="w-20 h-20 object-cover rounded-xl border border-border"
-                                        />
+                                        <div key={i} className="attachment-thumb">
+                                            {isVideo ? (
+                                                <video src={u} muted className="attachment-thumb-media" />
+                                            ) : (
+                                                <img src={u} alt={`Attached ${i + 1}`} className="attachment-thumb-media" />
+                                            )}
+                                            <button
+                                                type="button"
+                                                onClick={() => setFiles((cur) => cur.filter((_, idx) => idx !== i))}
+                                                className="attachment-thumb-remove"
+                                                aria-label={`Remove attachment ${i + 1}`}
+                                            >
+                                                ✕
+                                            </button>
+                                        </div>
                                     );
                                 })}
                             </div>
@@ -359,7 +415,7 @@ export default function ReportClient({ initial }) {
                             <span>Show my details</span>
                             {!detailsOpen && (
                                 <span className="text-[10px] uppercase tracking-widest text-muted-foreground font-bold ml-1">
-                                    Masked
+                                    {person.staffUnmasked ? 'Staff view' : 'Masked'}
                                 </span>
                             )}
                         </span>
@@ -384,9 +440,10 @@ export default function ReportClient({ initial }) {
                             <div>
                                 <div className="flex items-center justify-between mb-3">
                                     <div className="section-eyebrow !mb-0">Assigned person</div>
-                                    {revealStep === 'revealed' && (
+                                    {(revealStep === 'revealed' || person.staffUnmasked) && (
                                         <span className="verified-pill">
-                                            <ShieldCheck className="w-3 h-3" /> Verified
+                                            <ShieldCheck className="w-3 h-3" />
+                                            {person.staffUnmasked ? 'Staff view' : 'Verified'}
                                         </span>
                                     )}
                                 </div>
@@ -403,14 +460,14 @@ export default function ReportClient({ initial }) {
                                             <Row
                                                 icon={<User className="w-3.5 h-3.5" />}
                                                 label="Name"
-                                                value={revealedPerson?.name || person.nameMasked}
+                                                value={resolvedPerson?.name || person.nameMasked}
                                             />
                                         )}
                                         {person.hasEmail && (
                                             <Row
                                                 icon={<Mail className="w-3.5 h-3.5" />}
                                                 label="Email"
-                                                value={revealedPerson?.email || person.emailMasked}
+                                                value={resolvedPerson?.email || person.emailMasked}
                                                 mono
                                             />
                                         )}
@@ -418,29 +475,29 @@ export default function ReportClient({ initial }) {
                                             <Row
                                                 icon={<Phone className="w-3.5 h-3.5" />}
                                                 label="Phone"
-                                                value={revealedPerson?.phone || person.phoneMasked}
+                                                value={resolvedPerson?.phone || person.phoneMasked}
                                                 mono
                                             />
                                         )}
-                                        {(revealedPerson?.department || device.department) && (
+                                        {(resolvedPerson?.department || device.department) && (
                                             <Row
                                                 icon={<Building2 className="w-3.5 h-3.5" />}
                                                 label="Department"
-                                                value={revealedPerson?.department || device.department}
+                                                value={resolvedPerson?.department || device.department}
                                             />
                                         )}
-                                        {(revealedPerson?.location || device.location) && (
+                                        {(resolvedPerson?.location || device.location) && (
                                             <Row
                                                 icon={<MapPin className="w-3.5 h-3.5" />}
                                                 label="Location"
-                                                value={revealedPerson?.location || device.location}
+                                                value={resolvedPerson?.location || device.location}
                                             />
                                         )}
                                     </ul>
                                 )}
 
                                 {/* "No email on file" hint when we know who but can't OTP-reveal */}
-                                {person.hasAny && !person.canReveal && (
+                                {person.hasAny && !person.canReveal && !person.staffUnmasked && (
                                     <p className="mt-3 text-[11px] text-muted-foreground leading-relaxed">
                                         No email is on file for this person — full contact details
                                         can&apos;t be revealed automatically. The IT team will reach
@@ -512,7 +569,7 @@ export default function ReportClient({ initial }) {
                                     </div>
                                 )}
 
-                                {person.canReveal && revealStep !== 'revealed' && (
+                                {person.canReveal && revealStep !== 'revealed' && !person.staffUnmasked && (
                                     <div className="mt-5 pt-5 border-t border-border">
                                         {revealStep === 'idle' && (
                                             <>
@@ -625,6 +682,196 @@ function Row({ label, value, mono, icon }) {
 }
 
 /**
+ * Staff-only inline edit panel. A focused subset of the dashboard's full
+ * Edit Asset form — just assignment + core hardware fields, the ones an
+ * agent standing next to a scanned device actually needs to fix — styled
+ * to match this page rather than the dashboard's dense admin layout.
+ */
+function AdminEditPanel({ admin, onSaved, onClose }) {
+    const { item, users, itemId } = admin;
+    const [form, setForm] = useState({
+        userId: item.userId || '',
+        assignedUser: item.assignedUser || '',
+        department: item.department || '',
+        location: item.location || '',
+        brand: item.brand || '',
+        model: item.model || '',
+        serialNumber: item.serialNumber || '',
+        os: item.os || '',
+    });
+    const [saving, setSaving] = useState(false);
+    const [saved, setSaved] = useState(false);
+    const [saveError, setSaveError] = useState('');
+
+    function set(field, value) {
+        setForm((f) => ({ ...f, [field]: value }));
+        setSaved(false);
+    }
+
+    async function onSubmit(e) {
+        e.preventDefault();
+        setSaving(true);
+        setSaveError('');
+        try {
+            const res = await fetch(`/api/inventory/${itemId}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ...form, userId: form.userId || null }),
+            });
+            if (!res.ok) {
+                const j = await res.json().catch(() => ({}));
+                throw new Error(j.error || 'Could not save changes.');
+            }
+            setSaved(true);
+            onSaved?.();
+        } catch (err) {
+            setSaveError(err.message);
+        } finally {
+            setSaving(false);
+        }
+    }
+
+    return (
+        <form onSubmit={onSubmit} className="admin-panel">
+            <div className="admin-panel-section">
+                <div className="section-eyebrow">Assignment</div>
+                <div className="admin-field">
+                    <label htmlFor="admin-userId">Linked account</label>
+                    <select
+                        id="admin-userId"
+                        className="admin-select"
+                        value={form.userId}
+                        onChange={(e) => set('userId', e.target.value)}
+                    >
+                        <option value="">— Unlinked —</option>
+                        {users.map((u) => (
+                            <option key={u.id} value={u.id}>
+                                {u.username} ({u.email.split('@')[0]})
+                            </option>
+                        ))}
+                    </select>
+                </div>
+                <div className="admin-field">
+                    <label htmlFor="admin-assignedUser">Name only <span className="admin-field-hint">— no account</span></label>
+                    <input
+                        id="admin-assignedUser"
+                        type="text"
+                        className="admin-input"
+                        placeholder="Manual name entry"
+                        value={form.assignedUser}
+                        onChange={(e) => set('assignedUser', e.target.value)}
+                    />
+                </div>
+                <div className="admin-field-row">
+                    <div className="admin-field">
+                        <label htmlFor="admin-department">Department</label>
+                        <input
+                            id="admin-department"
+                            type="text"
+                            className="admin-input"
+                            placeholder="e.g. Finance"
+                            value={form.department}
+                            onChange={(e) => set('department', e.target.value)}
+                        />
+                    </div>
+                    <div className="admin-field">
+                        <label htmlFor="admin-location">Location</label>
+                        <input
+                            id="admin-location"
+                            type="text"
+                            className="admin-input"
+                            placeholder="e.g. HQ Floor 3"
+                            value={form.location}
+                            onChange={(e) => set('location', e.target.value)}
+                        />
+                    </div>
+                </div>
+            </div>
+
+            <div className="admin-panel-section">
+                <div className="section-eyebrow">Device</div>
+                <div className="admin-field-row">
+                    <div className="admin-field">
+                        <label htmlFor="admin-brand">Brand</label>
+                        <input
+                            id="admin-brand"
+                            type="text"
+                            className="admin-input"
+                            placeholder="e.g. Dell"
+                            value={form.brand}
+                            onChange={(e) => set('brand', e.target.value)}
+                        />
+                    </div>
+                    <div className="admin-field">
+                        <label htmlFor="admin-model">Model</label>
+                        <input
+                            id="admin-model"
+                            type="text"
+                            className="admin-input"
+                            placeholder="e.g. Latitude 5440"
+                            value={form.model}
+                            onChange={(e) => set('model', e.target.value)}
+                        />
+                    </div>
+                </div>
+                <div className="admin-field-row">
+                    <div className="admin-field">
+                        <label htmlFor="admin-os">Operating system</label>
+                        <input
+                            id="admin-os"
+                            type="text"
+                            className="admin-input"
+                            placeholder="e.g. Windows 11 Pro"
+                            value={form.os}
+                            onChange={(e) => set('os', e.target.value)}
+                        />
+                    </div>
+                    <div className="admin-field">
+                        <label htmlFor="admin-serial">Serial number</label>
+                        <input
+                            id="admin-serial"
+                            type="text"
+                            className="admin-input"
+                            placeholder="e.g. SN123456789"
+                            value={form.serialNumber}
+                            onChange={(e) => set('serialNumber', e.target.value)}
+                        />
+                    </div>
+                </div>
+            </div>
+
+            {saveError && (
+                <div className="flex items-start gap-2 rounded-2xl border border-destructive/30 bg-destructive/10 text-destructive p-3 text-xs">
+                    <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                    <span className="leading-relaxed">{saveError}</span>
+                </div>
+            )}
+
+            <div className="admin-panel-actions">
+                <button type="button" onClick={onClose} className="admin-cancel-btn">
+                    Cancel
+                </button>
+                <button type="submit" disabled={saving} className="admin-save-btn">
+                    {saving ? (
+                        <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            Saving…
+                        </>
+                    ) : saved ? (
+                        <>
+                            <Check className="w-3.5 h-3.5" />
+                            Saved
+                        </>
+                    ) : (
+                        'Save changes'
+                    )}
+                </button>
+            </div>
+        </form>
+    );
+}
+
+/**
  * All page-specific CSS lives here so the rest of the app keeps its
  * Tailwind tokens untouched. Inter font fallbacks, brand accent, animations.
  */
@@ -693,6 +940,132 @@ function ReportShellStyle() {
                 line-height: 1.3;
                 word-break: break-word;
             }
+
+            .admin-card {
+                border: 1px dashed rgba(212, 175, 55, 0.45);
+                background: rgba(212, 175, 55, 0.07);
+                border-radius: 1.25rem;
+                overflow: hidden;
+            }
+            .admin-card-trigger {
+                width: 100%;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 0.75rem;
+                padding: 0.875rem 1.125rem;
+                font-family: inherit;
+            }
+            .admin-card-title {
+                display: inline-flex;
+                align-items: center;
+                gap: 0.4rem;
+                font-size: 10px;
+                font-weight: 700;
+                text-transform: uppercase;
+                letter-spacing: 0.18em;
+                color: #b8860b;
+            }
+            .dark .admin-card-title { color: #D4AF37; }
+            .admin-card-trigger-hint {
+                display: inline-flex;
+                align-items: center;
+                gap: 0.3rem;
+                font-size: 0.75rem;
+                font-weight: 600;
+                color: var(--color-foreground);
+            }
+
+            .admin-panel {
+                padding: 0 1.125rem 1.125rem;
+                display: flex;
+                flex-direction: column;
+                gap: 1.25rem;
+            }
+            .admin-panel-section {
+                display: flex;
+                flex-direction: column;
+                gap: 0.75rem;
+            }
+            .admin-field {
+                display: flex;
+                flex-direction: column;
+                gap: 0.4rem;
+            }
+            .admin-field label {
+                font-size: 11px;
+                font-weight: 600;
+                color: var(--color-muted-foreground);
+            }
+            .admin-field-hint {
+                font-weight: 400;
+                text-transform: none;
+                letter-spacing: normal;
+            }
+            .admin-field-row {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 0.75rem;
+            }
+            @media (max-width: 380px) {
+                .admin-field-row { grid-template-columns: 1fr; }
+            }
+            .admin-input,
+            .admin-select {
+                width: 100%;
+                height: 44px;
+                border-radius: 0.875rem;
+                border: 1px solid var(--color-border);
+                background: var(--color-background);
+                padding: 0 0.875rem;
+                font-size: 0.85rem;
+                font-family: inherit;
+                color: var(--color-foreground);
+                outline: none;
+                transition: border-color 0.15s, box-shadow 0.15s;
+            }
+            .admin-select { appearance: none; cursor: pointer; }
+            .admin-input::placeholder { color: var(--color-muted-foreground); }
+            .admin-input:focus,
+            .admin-select:focus {
+                border-color: rgba(212, 175, 55, 0.5);
+                box-shadow: 0 0 0 4px rgba(212, 175, 55, 0.10);
+            }
+            .admin-panel-actions {
+                display: flex;
+                align-items: center;
+                gap: 0.625rem;
+            }
+            .admin-cancel-btn {
+                height: 44px;
+                padding: 0 1.25rem;
+                border-radius: 999px;
+                border: 1px solid var(--color-border);
+                background: transparent;
+                color: var(--color-muted-foreground);
+                font-size: 0.85rem;
+                font-weight: 600;
+                font-family: inherit;
+                transition: background 0.15s, color 0.15s;
+            }
+            .admin-cancel-btn:hover { background: var(--color-muted); color: var(--color-foreground); }
+            .admin-save-btn {
+                flex: 1;
+                height: 44px;
+                border-radius: 999px;
+                background: #D4AF37;
+                color: #18181b;
+                font-size: 0.85rem;
+                font-weight: 700;
+                font-family: inherit;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 0.4rem;
+                transition: opacity 0.15s;
+            }
+            .admin-save-btn:hover { opacity: 0.92; }
+            .admin-save-btn:disabled { opacity: 0.6; cursor: not-allowed; }
 
             .form-label {
                 display: inline-flex;
@@ -792,6 +1165,38 @@ function ReportShellStyle() {
             .photo-btn:hover {
                 border-color: var(--color-foreground);
                 color: var(--color-foreground);
+            }
+
+            .attachment-thumb {
+                position: relative;
+                width: 80px;
+                height: 80px;
+                border-radius: 0.875rem;
+                overflow: hidden;
+                border: 1px solid var(--color-border);
+                background: var(--color-muted);
+            }
+            .attachment-thumb-media {
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+                display: block;
+            }
+            .attachment-thumb-remove {
+                position: absolute;
+                top: 4px;
+                right: 4px;
+                width: 20px;
+                height: 20px;
+                border-radius: 999px;
+                background: rgba(0, 0, 0, 0.65);
+                color: #fff;
+                font-size: 10px;
+                line-height: 1;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                border: none;
             }
 
             .submit-btn {

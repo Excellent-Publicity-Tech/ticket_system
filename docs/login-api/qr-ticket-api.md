@@ -133,9 +133,9 @@ Personal data is masked until OTP verification.
 | List common problems | `GET` | `/api/common-problems` | No login required |
 | Send email-signature link | `POST` | `/api/email-signature/send-link` | No login required |
 
-## Upload Photo
+## Upload Photo Or Video
 
-The QR page lets the user attach up to 3 photos. The UI blocks files larger than 5 MB. Files are uploaded one by one before creating the ticket.
+The QR page lets the user attach up to 6 photos and/or videos. The UI blocks files larger than 100 MB (the server enforces the same cap, since this endpoint is unauthenticated). Files are uploaded one by one before creating the ticket.
 
 ```http
 POST /api/upload
@@ -146,7 +146,7 @@ Content-Type: multipart/form-data
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `file` | file | Yes | Image file selected from camera/gallery. |
+| `file` | file | Yes | Image or video file selected from camera/gallery. Uploaded to Cloudinary with `resource_type: auto`. |
 
 ### Example Request
 
@@ -172,6 +172,14 @@ Status: `400 Bad Request`
 ```json
 {
   "error": "No file provided"
+}
+```
+
+Status: `413 Payload Too Large`
+
+```json
+{
+  "error": "File is too large. Max size is 100 MB."
 }
 ```
 

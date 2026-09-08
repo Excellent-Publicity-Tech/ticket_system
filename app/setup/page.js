@@ -8,21 +8,7 @@ import ThemeLogo from '@/components/ThemeLogo';
 import { Eye, EyeOff, Loader2, CheckCircle2, XCircle, ChevronDown } from 'lucide-react';
 
 // ── Department options ─────────────────────────────────────────────────────────
-const DEPARTMENTS = [
-    { value: 'accounts', label: 'Accounts Team' },
-    { value: 'design', label: 'Designer Team' },
-    { value: 'it', label: 'IT Team' },
-    { value: 'hr', label: 'HR' },
-    { value: 'coders', label: 'Coders' },
-    { value: 'management', label: 'Main Sir — CEO / Founder / Partner' },
-    { value: 'sales', label: 'Sales Team' },
-    { value: 'marketing', label: 'Marketing Team' },
-    { value: 'support', label: 'Support Team' },
-    { value: 'operations', label: 'Operations' },
-    { value: 'finance', label: 'Finance' },
-    { value: 'legal', label: 'Legal' },
-    { value: 'other', label: 'Other' },
-];
+import { DEPARTMENTS } from '@/lib/departments';
 
 // ── Input component ────────────────────────────────────────────────────────────
 function InputField({ label, type = 'text', ...props }) {
