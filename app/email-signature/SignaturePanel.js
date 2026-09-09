@@ -50,11 +50,19 @@ export function signatureAssetBaseUrl(origin = '') {
 // Build a public URL for a file inside /public/Email Signature.
 // encodeURI keeps "/" and "()" but turns spaces into %20 so email clients load it.
 export function fileUrl(origin, file) {
+    if (!file) return ''; // uploaded signatures have no file in public/
     const cloudinaryUrl = cloudinaryManifest.assets?.[file];
     if (isPublicHttpsUrl(cloudinaryUrl)) return cloudinaryUrl;
 
     const baseUrl = signatureAssetBaseUrl(origin);
     return `${baseUrl}/${encodeURI(`${SIGNATURE_DIR}/${file}`)}`;
+}
+
+// Uploaded signatures (EmailSignature rows) carry their Cloudinary URL on the
+// person; generated ones are looked up by filename in the manifest.
+export function signatureImageFor(origin, person) {
+    if (isPublicHttpsUrl(person?.imageUrl)) return person.imageUrl;
+    return fileUrl(origin, person?.file);
 }
 
 function isPublicHttpsUrl(value) {
@@ -87,7 +95,7 @@ function escapeHtml(value) {
 // Explicit pixel attributes keep the chosen sizes consistent in Gmail and Outlook.
 export function buildSignatureHtml(origin, person, opts = {}) {
     const atlas = fileUrl(origin, ATLAS_GIF);
-    const sign = fileUrl(origin, person.file);
+    const sign = signatureImageFor(origin, person);
     const contact = escapeHtml(opts.contactMessage ?? DEFAULT_CONTACT).trim();
     const closing = escapeHtml(opts.closing ?? DEFAULT_CLOSING).replace(/\r?\n/g, '<br>').trim();
     const contactFontSize = clampNumber(
@@ -115,7 +123,12 @@ export function buildSignatureHtml(origin, person, opts = {}) {
         DEFAULT_SIGNATURE_WIDTH,
     );
     const atlasHeight = scaledHeight(atlasWidth, ATLAS_HEIGHT);
-    const signatureHeight = scaledHeight(signatureWidth, SIGN_HEIGHT);
+    // Generated cards share one native size; an uploaded image brings its own,
+    // so use that when we have it rather than squashing it to the card ratio.
+    const signatureHeight =
+        person?.width > 0 && person?.height > 0
+            ? Math.round(signatureWidth * (person.height / person.width))
+            : scaledHeight(signatureWidth, SIGN_HEIGHT);
     const tableWidth = Math.max(atlasWidth, signatureWidth);
 
     return `<table cellpadding="0" cellspacing="0" border="0" width="${tableWidth}" style="border-collapse:collapse;font-family:Tahoma,Arial,sans-serif;width:${tableWidth}px;">
@@ -229,7 +242,7 @@ export default function SignaturePanel({ person }) {
         atlasWidth,
         signatureWidth,
     };
-    const signatureImageUrl = fileUrl(origin, person.file);
+    const signatureImageUrl = signatureImageFor(origin, person);
     const hasDurableAssetHost = isPublicHttpsUrl(signatureImageUrl);
     const previewWidth = Math.max(atlasWidth, signatureWidth);
 
@@ -426,7 +439,7 @@ export default function SignaturePanel({ person }) {
                     {copied ? 'Copied!' : 'Copy signature'}
                 </button>
                 <a
-                    href={fileUrl(origin, person.file)}
+                    href={signatureImageUrl}
                     download
                     className="inline-flex items-center gap-2 rounded-lg border border-gray-200 px-4 py-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 dark:border-neutral-700 dark:text-gray-200 dark:hover:bg-neutral-800"
                 >

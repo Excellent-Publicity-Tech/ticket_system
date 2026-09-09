@@ -1,4 +1,4 @@
-import { SIGNATURES } from '@/lib/email-signatures';
+import { getAllSignatures } from '@/lib/email-signature-store';
 import EmailSignatureClient from './EmailSignatureClient';
 
 export const metadata = {
@@ -7,6 +7,10 @@ export const metadata = {
     robots: { index: false, follow: false },
 };
 
-export default function EmailSignaturePage() {
-    return <EmailSignatureClient people={SIGNATURES} />;
+// The list now includes signatures uploaded from the team page, so it has to be
+// read per request instead of frozen at build time.
+export const dynamic = 'force-dynamic';
+
+export default async function EmailSignaturePage() {
+    return <EmailSignatureClient people={await getAllSignatures()} />;
 }

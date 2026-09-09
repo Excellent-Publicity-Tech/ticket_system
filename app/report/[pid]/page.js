@@ -1,16 +1,16 @@
 import { prisma } from '@/lib/prisma';
 import { notFound } from 'next/navigation';
 import { maskEmail, maskName, maskPhone } from '@/lib/mask';
-import { SIGNATURES } from '@/lib/email-signatures';
+import { signatureExists, signatureSlugify } from '@/lib/email-signature-store';
 import { getCurrentUser } from '@/lib/session';
 import ReportClient from './ReportClient';
 
 // Same rule the signature list was generated with, so a person's name maps to
 // their /email-signature/[slug] page.
-function signatureSlugFor(name) {
+async function signatureSlugFor(name) {
     if (!name) return null;
-    const slug = String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    return SIGNATURES.some((p) => p.slug === slug) ? slug : null;
+    const slug = signatureSlugify(name);
+    return (await signatureExists(slug)) ? slug : null;
 }
 
 export const dynamic = 'force-dynamic';
@@ -161,6 +161,13 @@ export default async function PublicReportPage({ params }) {
         })
         : null;
 
+    // Direct link to this person's email-signature page. Prefer the explicit
+    // assignment from the team page; fall back to a name match.
+    const assignedSignatureSlug =
+        (item.user?.signatureSlug && (await signatureExists(item.user.signatureSlug))
+            ? item.user.signatureSlug
+            : null) || (await signatureSlugFor(personName));
+
     const data = {
         commonProblems,
         admin: isStaff
@@ -222,13 +229,7 @@ export default async function PublicReportPage({ params }) {
             // True when the linked user has not yet set a password — they
             // can request a fresh activation link to their own email.
             canActivate: Boolean(personEmail) && item.user?.status === 'PENDING',
-            // Direct link to this person's email-signature page. Prefer the
-            // explicit assignment from the team page; fall back to a name match.
-            signatureSlug:
-                (item.user?.signatureSlug &&
-                    SIGNATURES.some((p) => p.slug === item.user.signatureSlug) &&
-                    item.user.signatureSlug) ||
-                signatureSlugFor(personName),
+            signatureSlug: assignedSignatureSlug,
         },
     };
 

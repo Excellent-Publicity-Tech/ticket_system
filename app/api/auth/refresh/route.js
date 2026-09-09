@@ -20,6 +20,15 @@ export async function POST() {
             return NextResponse.json({ error: 'User not found' }, { status: 401 });
         }
 
+        // A suspended account ("Left the company") must not be able to mint a
+        // new access token off a refresh cookie that is still valid for days.
+        if (user.status === 'SUSPENDED') {
+            return NextResponse.json(
+                { error: 'Please contact support because your account was suspended.' },
+                { status: 403 },
+            );
+        }
+
         const newAccessToken = generateAccessToken(user);
         await setAccessTokenCookie(newAccessToken); // Write to httpOnly cookie
 

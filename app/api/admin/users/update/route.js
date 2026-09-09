@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getCurrentUser } from '@/lib/session';
-import { SIGNATURES } from '@/lib/email-signatures';
+import { signatureExists } from '@/lib/email-signature-store';
+import { normalizeDepartment } from '@/lib/departments';
 
 export async function PUT(req) {
     const user = await getCurrentUser();
@@ -58,7 +59,8 @@ export async function PUT(req) {
         }
 
         if (department !== undefined) {
-            dataToUpdate.department = department;
+            // Constrain to the shared vocabulary — empty clears it.
+            dataToUpdate.department = department ? normalizeDepartment(department) : null;
         }
 
         if (location !== undefined) {
@@ -69,7 +71,7 @@ export async function PUT(req) {
             // Empty string clears the assignment; otherwise it must be a real slug.
             if (!signatureSlug) {
                 dataToUpdate.signatureSlug = null;
-            } else if (SIGNATURES.some((s) => s.slug === signatureSlug)) {
+            } else if (await signatureExists(signatureSlug)) {
                 dataToUpdate.signatureSlug = signatureSlug;
             } else {
                 return NextResponse.json({ error: 'Unknown email signature.' }, { status: 400 });

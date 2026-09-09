@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getCurrentUser } from '@/lib/session';
 import { getBaseUrl } from '@/lib/get-base-url';
+import { normalizeDepartment } from '@/lib/departments';
 import crypto from 'crypto';
 
 export async function POST(request) {
@@ -39,7 +40,7 @@ export async function POST(request) {
                 username: username || null,
                 password: null, // Explicitly set to null - user will set during setup
                 role: role || 'USER',
-                department: department || null,
+                department: normalizeDepartment(department),
                 status: 'PENDING',
                 inviteToken,
                 inviteExpires,

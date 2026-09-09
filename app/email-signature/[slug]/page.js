@@ -1,14 +1,15 @@
 import { notFound } from 'next/navigation';
-import { SIGNATURES } from '@/lib/email-signatures';
+import { findSignature } from '@/lib/email-signature-store';
 import SignaturePanel from '../SignaturePanel';
 
-export function generateStaticParams() {
-    return SIGNATURES.map((p) => ({ slug: p.slug }));
-}
+// Signatures can be uploaded from the team page at any time, so these pages are
+// resolved per request rather than prerendered from the build-time list — a
+// replaced image has to show up immediately, not at the next deploy.
+export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({ params }) {
     const { slug } = await params;
-    const person = SIGNATURES.find((p) => p.slug === slug);
+    const person = await findSignature(slug);
     if (!person) return { title: 'Signature not found' };
     return {
         title: `${person.name} — Email Signature`,
@@ -19,7 +20,7 @@ export async function generateMetadata({ params }) {
 
 export default async function PersonSignaturePage({ params }) {
     const { slug } = await params;
-    const person = SIGNATURES.find((p) => p.slug === slug);
+    const person = await findSignature(slug);
     if (!person) notFound();
 
     return (

@@ -1,14 +1,23 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, Edit, Save, Activity, BookOpen, Package, MessageSquare, Ticket, FileText, Phone, MapPin, Building2 } from 'lucide-react';
+import { ArrowLeft, Edit, Save, Activity, BookOpen, Package, MessageSquare, Ticket, FileText, Phone, MapPin, Building2, UserCheck, UserX, Upload, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { DEPARTMENTS, getDepartmentLabel } from '@/lib/departments';
 
-export default function UserDetailClient({ currentUser, targetUser, signatures = [], suggestedSlug = null }) {
+// Mirrors signatureSlugify on the server so the link shown under the name field
+// is the one the upload actually gets.
+function slugify(name) {
+    return String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
+const SIGNATURE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+const SIGNATURE_MAX_MB = 10;
+
+export default function UserDetailClient({ currentUser, targetUser, signatures = [], suggestedSlug = null, defaultSignatureName = '' }) {
     const router = useRouter();
     const [isEditing, setIsEditing] = useState(false);
     const [loading, setLoading] = useState(false);
@@ -18,8 +27,123 @@ export default function UserDetailClient({ currentUser, targetUser, signatures =
     const [sigSlug, setSigSlug] = useState(targetUser.signatureSlug || '');
     const [sigSaving, setSigSaving] = useState(false);
     const selectedSig = signatures.find((s) => s.slug === sigSlug) || null;
-    const sigImg = selectedSig ? `/${encodeURI(`Email Signature/${selectedSig.file}`)}` : null;
+    // Uploaded signatures carry their hosted URL; generated ones live in /public.
+    const sigImg = selectedSig
+        ? selectedSig.imageUrl || `/${encodeURI(`Email Signature/${selectedSig.file}`)}`
+        : null;
     const suggestedSig = suggestedSlug ? signatures.find((s) => s.slug === suggestedSlug) : null;
+
+    // Uploading a new/replacement signature image
+    const fileInputRef = useRef(null);
+    const [sigFile, setSigFile] = useState(null);
+    const [sigPreview, setSigPreview] = useState(null);
+    const [sigName, setSigName] = useState(defaultSignatureName || targetUser.username || '');
+    const [sigUploading, setSigUploading] = useState(false);
+    const [sigRemoving, setSigRemoving] = useState(false);
+    const uploadSlug = slugify(sigName);
+    // Warn before an upload quietly overwrites somebody else's signature image.
+    const overwrites = uploadSlug ? signatures.find((s) => s.slug === uploadSlug) : null;
+
+    const pickFile = (event) => {
+        const file = event.target.files?.[0] || null;
+        if (sigPreview) URL.revokeObjectURL(sigPreview);
+
+        if (!file) {
+            setSigFile(null);
+            setSigPreview(null);
+            return;
+        }
+        if (!SIGNATURE_TYPES.includes(file.type)) {
+            toast.error('Use a JPG, PNG, GIF or WebP image.');
+            event.target.value = '';
+            setSigFile(null);
+            setSigPreview(null);
+            return;
+        }
+        if (file.size > SIGNATURE_MAX_MB * 1024 * 1024) {
+            toast.error(`Image is too large. Max size is ${SIGNATURE_MAX_MB} MB.`);
+            event.target.value = '';
+            setSigFile(null);
+            setSigPreview(null);
+            return;
+        }
+
+        setSigFile(file);
+        setSigPreview(URL.createObjectURL(file));
+    };
+
+    const clearFile = () => {
+        if (sigPreview) URL.revokeObjectURL(sigPreview);
+        setSigFile(null);
+        setSigPreview(null);
+        if (fileInputRef.current) fileInputRef.current.value = '';
+    };
+
+    const uploadSignature = async (event) => {
+        event.preventDefault();
+        if (!sigFile) {
+            toast.error('Choose a signature image first.');
+            return;
+        }
+        if (!uploadSlug) {
+            toast.error('Enter a name with at least one letter or number.');
+            return;
+        }
+
+        setSigUploading(true);
+        try {
+            const body = new FormData();
+            body.append('file', sigFile);
+            body.append('name', sigName.trim());
+            body.append('userId', targetUser.id);
+
+            const res = await fetch('/api/admin/email-signatures', { method: 'POST', body });
+            const data = await res.json();
+            if (!res.ok) {
+                toast.error(data.error || 'Upload failed.');
+                return;
+            }
+            // The API assigns it in the same request — keep the picker in step.
+            setSigSlug(data.signature.slug);
+            clearFile();
+            toast.success('Signature uploaded and assigned.');
+            router.refresh();
+        } catch {
+            toast.error('Network error while uploading.');
+        } finally {
+            setSigUploading(false);
+        }
+    };
+
+    const removeUploadedSignature = async () => {
+        if (!selectedSig || selectedSig.source !== 'upload') return;
+        if (!confirm(
+            `Delete the uploaded image for "${selectedSig.name}"?\n\nIt is removed from the image host, so signatures already pasted into Gmail or Outlook will stop showing it.`,
+        )) return;
+
+        setSigRemoving(true);
+        try {
+            const res = await fetch(`/api/admin/email-signatures/${encodeURIComponent(selectedSig.slug)}`, {
+                method: 'DELETE',
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                toast.error(data.error || 'Could not remove the signature.');
+                return;
+            }
+            if (!data.revertedToGenerated) setSigSlug('');
+            toast.success(
+                data.revertedToGenerated
+                    ? 'Upload removed — reverted to the generated signature.'
+                    : 'Uploaded signature removed.',
+            );
+            router.refresh();
+        } catch {
+            toast.error('Network error while removing the signature.');
+        } finally {
+            setSigRemoving(false);
+        }
+    };
 
     const saveSignature = async () => {
         setSigSaving(true);
@@ -43,6 +167,45 @@ export default function UserDetailClient({ currentUser, targetUser, signatures =
         }
     };
 
+    // "Left the company" — suspends the account so they can no longer sign in
+    // or use an existing session. Toggling back off restores access.
+    const [status, setStatus] = useState(targetUser.status);
+    const [statusSaving, setStatusSaving] = useState(false);
+    const hasLeft = status === 'SUSPENDED';
+    const isSelf = currentUser?.id === targetUser.id;
+
+    const toggleLeftCompany = async () => {
+        const next = hasLeft ? 'ACTIVE' : 'SUSPENDED';
+        if (next === 'SUSPENDED' && !confirm(
+            `Turn off ${targetUser.email}?\n\nThey will be signed out and blocked from logging in. Their tickets, devices and history are kept.`,
+        )) return;
+
+        setStatusSaving(true);
+        const previous = status;
+        setStatus(next); // optimistic
+        try {
+            const res = await fetch(`/api/admin/users/${targetUser.id}/status`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status: next }),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                setStatus(previous);
+                toast.error(data.error || 'Could not change access.');
+                return;
+            }
+            setStatus(data.user?.status || next);
+            toast.success(next === 'SUSPENDED' ? 'Account turned off — access revoked.' : 'Account turned back on.');
+            router.refresh();
+        } catch {
+            setStatus(previous);
+            toast.error('Network error while updating access.');
+        } finally {
+            setStatusSaving(false);
+        }
+    };
+
     const [form, setForm] = useState({
         username: targetUser.username || '',
         email: targetUser.email || '',
@@ -50,7 +213,8 @@ export default function UserDetailClient({ currentUser, targetUser, signatures =
         department: targetUser.department || '',
         location: targetUser.location || '',
         role: targetUser.role || 'USER',
-        status: targetUser.status || 'ACTIVE'
+        // `status` is deliberately not here — the "Left the company" toggle
+        // owns it and goes through the guarded status endpoint.
     });
 
     const handleSave = async (e) => {
@@ -108,7 +272,7 @@ export default function UserDetailClient({ currentUser, targetUser, signatures =
                                 <p className="text-sm text-muted-foreground">{targetUser.email}</p>
                                 <div className="flex items-center gap-2 mt-2">
                                     <RoleBadge role={targetUser.role} />
-                                    <StatusIndicator status={targetUser.status} />
+                                    <StatusIndicator status={status} />
                                 </div>
                             </div>
                         </div>
@@ -196,18 +360,6 @@ export default function UserDetailClient({ currentUser, targetUser, signatures =
                                     <option value="ADMIN">ADMIN</option>
                                 </select>
                             </div>
-                            <div className="space-y-2">
-                                <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Status</label>
-                                <select
-                                    value={form.status}
-                                    onChange={(e) => setForm({ ...form, status: e.target.value })}
-                                    className="w-full h-11 bg-background border border-border rounded-xl px-4 text-sm text-foreground focus:outline-none focus:border-primary transition-all"
-                                >
-                                    <option value="ACTIVE">ACTIVE</option>
-                                    <option value="INACTIVE">INACTIVE</option>
-                                    <option value="PENDING">PENDING</option>
-                                </select>
-                            </div>
                             <div className="flex items-end">
                                 <button
                                     type="submit"
@@ -245,6 +397,49 @@ export default function UserDetailClient({ currentUser, targetUser, signatures =
                         )}
                     </div>
                 )}
+
+                {/* Employment / access toggle */}
+                <div className={`rounded-2xl border p-6 shadow-sm transition-colors ${hasLeft ? 'border-red-500/30 bg-red-500/5' : 'border-border bg-card'}`}>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="space-y-1">
+                            <h3 className="text-sm font-bold text-foreground uppercase tracking-wider flex items-center gap-2">
+                                {hasLeft ? <UserX className="w-4 h-4 text-red-500" /> : <UserCheck className="w-4 h-4 text-emerald-500" />}
+                                Left the company
+                            </h3>
+                            <p className="text-xs text-muted-foreground max-w-xl">
+                                {hasLeft
+                                    ? 'This account is turned off. They cannot sign in, and any existing session is rejected. Their tickets, devices and history are kept — switch this back on to restore access.'
+                                    : 'Turn this on when someone leaves. Their account is switched off immediately — no sign-in, no active session — but nothing is deleted.'}
+                            </p>
+                            {isSelf && (
+                                <p className="text-[11px] text-amber-600 dark:text-amber-400 font-semibold">
+                                    You cannot turn off your own account.
+                                </p>
+                            )}
+                        </div>
+
+                        <button
+                            type="button"
+                            role="switch"
+                            aria-checked={hasLeft}
+                            aria-label="Left the company"
+                            disabled={statusSaving || isSelf}
+                            onClick={toggleLeftCompany}
+                            className={`relative inline-flex h-7 w-14 shrink-0 items-center rounded-full transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 disabled:cursor-not-allowed ${hasLeft ? 'bg-red-500' : 'bg-muted-foreground/30'}`}
+                        >
+                            <span
+                                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform duration-200 ${hasLeft ? 'translate-x-8' : 'translate-x-1'}`}
+                            />
+                        </button>
+                    </div>
+
+                    {hasLeft && targetUser.inventory.length > 0 && (
+                        <p className="mt-4 text-xs text-amber-600 dark:text-amber-400 border-t border-red-500/20 pt-3">
+                            Still holding {targetUser.inventory.length} device{targetUser.inventory.length > 1 ? 's' : ''}:{' '}
+                            <b>{targetUser.inventory.map((i) => i.pid).join(', ')}</b> — reassign in Inventory if they have been returned.
+                        </p>
+                    )}
+                </div>
 
                 {/* Email Signature assignment */}
                 <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
@@ -300,15 +495,103 @@ export default function UserDetailClient({ currentUser, targetUser, signatures =
                                 {/* eslint-disable-next-line @next/next/no-img-element */}
                                 <img src={sigImg} alt={selectedSig.name} style={{ display: 'block', width: 500, maxWidth: '100%' }} />
                             </div>
-                            <Link
-                                href={`/email-signature/${selectedSig.slug}`}
-                                target="_blank"
-                                className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
-                            >
-                                Open signature page: /email-signature/{selectedSig.slug} ↗
-                            </Link>
+                            <div className="flex flex-wrap items-center gap-3">
+                                <Link
+                                    href={`/email-signature/${selectedSig.slug}`}
+                                    target="_blank"
+                                    className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                                >
+                                    Open signature page: /email-signature/{selectedSig.slug} ↗
+                                </Link>
+                                {selectedSig.source === 'upload' && (
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-blue-500 bg-blue-500/10 border border-blue-500/20 px-2 py-0.5 rounded">
+                                        Uploaded
+                                    </span>
+                                )}
+                                {selectedSig.source === 'upload' && currentUser?.role === 'ADMIN' && (
+                                    <button
+                                        type="button"
+                                        onClick={removeUploadedSignature}
+                                        disabled={sigRemoving}
+                                        className="inline-flex items-center gap-1 text-xs text-red-500 hover:underline disabled:opacity-40"
+                                    >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                        {sigRemoving ? 'Removing…' : 'Delete uploaded image'}
+                                    </button>
+                                )}
+                            </div>
                         </div>
                     )}
+
+                    {/* Upload a new / replacement signature image */}
+                    <form onSubmit={uploadSignature} className="mt-6 pt-6 border-t border-border space-y-4">
+                        <div className="space-y-1">
+                            <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Upload a signature image</h4>
+                            <p className="text-xs text-muted-foreground">
+                                Adds the image to the signature list and assigns it to this member straight away —
+                                no need to drop files into the repo or run the generator.
+                            </p>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className="space-y-2">
+                                <label htmlFor="sig-name" className="text-xs font-medium text-muted-foreground">Signature name</label>
+                                <input
+                                    id="sig-name"
+                                    type="text"
+                                    value={sigName}
+                                    onChange={(e) => setSigName(e.target.value)}
+                                    placeholder="e.g. Rashmi Manwani"
+                                    className="w-full h-11 bg-background border border-border rounded-xl px-4 text-sm text-foreground focus:outline-none focus:border-foreground/30 transition-all"
+                                />
+                                {uploadSlug && (
+                                    <p className="text-[11px] text-muted-foreground">
+                                        Page: <code>/email-signature/{uploadSlug}</code>
+                                    </p>
+                                )}
+                            </div>
+                            <div className="space-y-2">
+                                <label htmlFor="sig-file" className="text-xs font-medium text-muted-foreground">Image file</label>
+                                <input
+                                    id="sig-file"
+                                    ref={fileInputRef}
+                                    type="file"
+                                    accept={SIGNATURE_TYPES.join(',')}
+                                    onChange={pickFile}
+                                    className="w-full h-11 bg-background border border-border rounded-xl px-3 py-2 text-xs text-muted-foreground file:mr-3 file:px-3 file:py-1.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-muted file:text-foreground hover:file:bg-muted/70 focus:outline-none focus:border-foreground/30 transition-all"
+                                />
+                                <p className="text-[11px] text-muted-foreground">JPG, PNG, GIF or WebP · max {SIGNATURE_MAX_MB} MB</p>
+                            </div>
+                        </div>
+
+                        {overwrites && (
+                            <p className="text-xs text-amber-600 dark:text-amber-400">
+                                <b>{overwrites.name}</b> already uses this name — uploading replaces that signature&apos;s
+                                image everywhere it is assigned.
+                            </p>
+                        )}
+
+                        {sigPreview && (
+                            <div className="space-y-2">
+                                <div className="overflow-x-auto rounded-xl border border-dashed border-border bg-background p-3">
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    <img src={sigPreview} alt="Selected signature preview" style={{ display: 'block', width: 500, maxWidth: '100%' }} />
+                                </div>
+                                <button type="button" onClick={clearFile} className="text-xs text-muted-foreground hover:text-foreground">
+                                    Choose a different file
+                                </button>
+                            </div>
+                        )}
+
+                        <button
+                            type="submit"
+                            disabled={sigUploading || !sigFile || !uploadSlug}
+                            className="h-11 px-5 bg-foreground text-background rounded-xl text-sm font-semibold hover:opacity-90 transition-all inline-flex items-center justify-center gap-2 disabled:opacity-40"
+                        >
+                            <Upload className="w-4 h-4" />
+                            {sigUploading ? 'Uploading…' : overwrites ? 'Upload & replace' : 'Upload & assign'}
+                        </button>
+                    </form>
                 </div>
 
                 {/* Content Tabs */}

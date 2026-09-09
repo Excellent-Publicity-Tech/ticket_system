@@ -10,7 +10,7 @@ import {
 import { toast } from 'sonner';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import BulkTeamUpload from '@/components/BulkTeamUpload';
-import { DEPARTMENTS, getDepartmentLabel } from '@/lib/departments';
+import { DEPARTMENTS, DEPARTMENT_VALUES, getDepartmentLabel, normalizeDepartment } from '@/lib/departments';
 import { formatFullName } from '@/lib/user';
 
 export default function TeamClient({ user, initialUsers = [], initialRequests = [] }) {
@@ -24,6 +24,7 @@ export default function TeamClient({ user, initialUsers = [], initialRequests = 
     const [inviteRole, setInviteRole] = useState('USER');
     const [roleFilter, setRoleFilter] = useState('ALL');
     const [statusFilter, setStatusFilter] = useState('ALL');
+    const [deptFilter, setDeptFilter] = useState('ALL');
     const [showAddUser, setShowAddUser] = useState(false);
     const [addUserLoading, setAddUserLoading] = useState(false);
 
@@ -223,11 +224,29 @@ export default function TeamClient({ user, initialUsers = [], initialRequests = 
 
         const matchesRole = roleFilter === 'ALL' || u.role === roleFilter;
         const matchesStatus = statusFilter === 'ALL' || u.status === statusFilter;
+        // Compare on the normalized slug so legacy values ("Team", "coders")
+        // still match the department they now belong to.
+        const matchesDept =
+            deptFilter === 'ALL' ||
+            (deptFilter === 'NONE'
+                ? !u.department
+                : normalizeDepartment(u.department) === deptFilter);
 
-        return matchesSearch && matchesRole && matchesStatus;
+        return matchesSearch && matchesRole && matchesStatus && matchesDept;
     });
 
-    const isFiltersActive = search || roleFilter !== 'ALL' || statusFilter !== 'ALL';
+    const isFiltersActive =
+        search || roleFilter !== 'ALL' || statusFilter !== 'ALL' || deptFilter !== 'ALL';
+
+    const clearAllFilters = () => {
+        setSearch('');
+        setRoleFilter('ALL');
+        setStatusFilter('ALL');
+        setDeptFilter('ALL');
+    };
+
+    const deptFilterLabel =
+        deptFilter === 'NONE' ? 'Not set' : getDepartmentLabel(deptFilter) || deptFilter;
 
     const handleExport = async () => {
         // Hit the server-side endpoint so the CSV roundtrips with the
@@ -334,9 +353,10 @@ export default function TeamClient({ user, initialUsers = [], initialRequests = 
                                             {search && <FilterTag label={`Search: ${search}`} onClear={() => setSearch('')} />}
                                             {roleFilter !== 'ALL' && <FilterTag label={`Role: ${roleFilter}`} onClear={() => setRoleFilter('ALL')} />}
                                             {statusFilter !== 'ALL' && <FilterTag label={`Status: ${statusFilter}`} onClear={() => setStatusFilter('ALL')} />}
+                                            {deptFilter !== 'ALL' && <FilterTag label={`Department: ${deptFilterLabel}`} onClear={() => setDeptFilter('ALL')} />}
                                         </div>
                                         <button
-                                            onClick={() => { setSearch(''); setRoleFilter('ALL'); setStatusFilter('ALL'); }}
+                                            onClick={clearAllFilters}
                                             className="text-xs font-bold text-primary hover:text-primary/80 transition-colors ml-2"
                                         >
                                             Clear All
@@ -350,7 +370,15 @@ export default function TeamClient({ user, initialUsers = [], initialRequests = 
                                     <thead>
                                         <tr className="border-b border-border bg-muted/30">
                                             <th className="px-6 py-4 text-xs font-bold text-muted-foreground uppercase tracking-wider">Personnel</th>
-                                            <th className="px-6 py-4 text-xs font-bold text-muted-foreground uppercase tracking-wider">Department</th>
+                                            <th className="px-6 py-4">
+                                                <HeaderFilter
+                                                    label="Department"
+                                                    value={deptFilter}
+                                                    onChange={setDeptFilter}
+                                                    options={[...DEPARTMENT_VALUES, 'NONE']}
+                                                    optionLabel={(v) => (v === 'NONE' ? 'Not set' : getDepartmentLabel(v))}
+                                                />
+                                            </th>
                                             <th className="px-6 py-4">
                                                 <HeaderFilter
                                                     label="Role"
@@ -384,7 +412,7 @@ export default function TeamClient({ user, initialUsers = [], initialRequests = 
                                                         </div>
                                                         {isFiltersActive ? (
                                                             <button
-                                                                onClick={() => { setSearch(''); setRoleFilter('ALL'); setStatusFilter('ALL'); }}
+                                                                onClick={clearAllFilters}
                                                                 className="h-9 px-4 rounded-full bg-primary/10 text-primary text-xs font-bold hover:bg-primary/20 transition-all"
                                                             >
                                                                 Clear Filters
@@ -695,8 +723,9 @@ function ActionBtn({ label, color, onClick }) {
     );
 }
 
-function HeaderFilter({ label, value, onChange, options }) {
-    const selectedLabel = value === 'ALL' ? label : value;
+function HeaderFilter({ label, value, onChange, options, optionLabel }) {
+    const render = optionLabel || ((v) => v.replace('_', ' '));
+    const selectedLabel = value === 'ALL' ? label : render(value);
 
     return (
         <DropdownMenu.Root>
@@ -715,7 +744,7 @@ function HeaderFilter({ label, value, onChange, options }) {
 
             <DropdownMenu.Portal>
                 <DropdownMenu.Content
-                    className="min-w-[160px] bg-card border border-border/50 rounded-xl shadow-lg p-1.5 z-50 animate-in fade-in zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out data-[state=closed]:zoom-out-95"
+                    className="min-w-[180px] max-h-[320px] overflow-y-auto bg-card border border-border/50 rounded-xl shadow-lg p-1.5 z-50 animate-in fade-in zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out data-[state=closed]:zoom-out-95"
                     sideOffset={8}
                     align="start"
                 >
@@ -735,7 +764,7 @@ function HeaderFilter({ label, value, onChange, options }) {
                             onClick={() => onChange(opt)}
                             className={`w-full text-left px-3 py-2 rounded-lg text-[11px] font-semibold flex items-center justify-between transition-all cursor-pointer outline-none group ${value === opt ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'}`}
                         >
-                            <span>{opt.replace('_', ' ')}</span>
+                            <span>{render(opt)}</span>
                             {value === opt && <Check className="w-3 h-3" />}
                         </DropdownMenu.Item>
                     ))}

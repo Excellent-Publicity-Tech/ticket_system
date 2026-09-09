@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { maskEmail } from '@/lib/mask';
-import { SIGNATURES } from '@/lib/email-signatures';
+import { findSignature } from '@/lib/email-signature-store';
 import { sendSignatureLinkEmail } from '@/lib/email';
 import { rateLimit } from '@/lib/rate-limit';
 
@@ -35,7 +35,7 @@ export async function POST(request) {
     try {
         const { pid, email, slug } = await request.json().catch(() => ({}));
 
-        const person = slug ? SIGNATURES.find((p) => p.slug === slug) : null;
+        const person = slug ? await findSignature(slug) : null;
         const link = `${baseUrl(request)}/email-signature${person ? `/${person.slug}` : ''}`;
         const ip = request.headers.get('x-forwarded-for') || 'anon';
 
@@ -70,9 +70,9 @@ export async function POST(request) {
             // Prefer the explicit team-page assignment, then the slug the page
             // resolved, then a name match.
             const matched =
-                SIGNATURES.find((p) => p.slug === item.user.signatureSlug) ||
-                (slug && SIGNATURES.find((p) => p.slug === slug)) ||
-                SIGNATURES.find((p) => p.slug === slugify(fullName));
+                (await findSignature(item.user.signatureSlug)) ||
+                (slug && (await findSignature(slug))) ||
+                (await findSignature(slugify(fullName)));
             const personLink = `${baseUrl(request)}/email-signature${matched ? `/${matched.slug}` : ''}`;
 
             await sendSignatureLinkEmail(target, personLink);

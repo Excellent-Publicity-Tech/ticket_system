@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { getCurrentUser } from '@/lib/session';
 import * as XLSX from 'xlsx';
 import { normalizeRole, normalizeStatus } from '@/lib/teamCsv';
+import { normalizeDepartment } from '@/lib/departments';
 import { resolveNameFromRow } from '@/lib/user';
 
 /**
@@ -101,7 +102,9 @@ export async function POST(request) {
                 });
                 const name = derivedUsername || '';
                 const phone = String(getVal(row, 'Phone') || getVal(row, 'Phone Number') || '').trim();
-                const department = String(getVal(row, 'Department') || '').trim();
+                // Accepts either the slug ("sales") or the label ("Sales Team"),
+                // and maps retired values onto their replacement.
+                const department = normalizeDepartment(getVal(row, 'Department'));
                 const location = String(getVal(row, 'Location') || '').trim();
                 const role = normalizeRole(getVal(row, 'Role'));
                 const status = normalizeStatus(getVal(row, 'Status'));
