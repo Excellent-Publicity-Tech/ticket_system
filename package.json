@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "cloudinary:signatures": "node scripts/upload-signatures-cloudinary.mjs",
+    "cloudinary:signatures:new": "node scripts/upload-signatures-cloudinary.mjs --new",
     "cloudinary:signatures:check": "node scripts/upload-signatures-cloudinary.mjs --check",
     "cloudinary:signatures:dry-run": "node scripts/upload-signatures-cloudinary.mjs --dry-run",
     "gen:signatures": "node scripts/gen-signatures.mjs",

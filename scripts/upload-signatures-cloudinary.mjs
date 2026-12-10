@@ -99,9 +99,28 @@ async function verifyCredentials() {
     console.log(`Cloud name: ${cloudinary.config().cloud_name}`);
 }
 
-async function uploadAll(files, folder) {
+async function readManifest() {
+    try {
+        return JSON.parse(await fs.readFile(manifestFile, 'utf8'));
+    } catch (error) {
+        if (error.code === 'ENOENT') return null;
+        throw error;
+    }
+}
+
+async function uploadAll(allFiles, folder, { onlyNew = false } = {}) {
+    const existing = onlyNew ? await readManifest() : null;
+    const known = existing?.folder === folder ? existing.assets || {} : {};
+    const files = allFiles.filter((fileName) => !known[fileName]);
+
+    if (onlyNew) {
+        const stale = Object.keys(known).filter((fileName) => !allFiles.includes(fileName));
+        console.log(`${allFiles.length - files.length} already on Cloudinary, ${files.length} new, ${stale.length} removed.`);
+        if (files.length === 0 && stale.length === 0) return;
+    }
+
     configureCloudinary();
-    await verifyCredentials();
+    if (files.length > 0) await verifyCredentials();
 
     const concurrency = Math.min(
         6,
@@ -137,8 +156,13 @@ async function uploadAll(files, folder) {
 
     await Promise.all(Array.from({ length: concurrency }, () => worker()));
 
+    // Keep entries for files still in the folder; drop ones that were removed.
+    const merged = new Map(
+        Object.entries(known).filter(([fileName]) => allFiles.includes(fileName)),
+    );
+    for (const [fileName, url] of uploaded) merged.set(fileName, url);
     const assets = Object.fromEntries(
-        [...uploaded.entries()].sort(([a], [b]) => a.localeCompare(b)),
+        [...merged.entries()].sort(([a], [b]) => a.localeCompare(b)),
     );
     const manifest = {
         version: 1,
@@ -149,7 +173,7 @@ async function uploadAll(files, folder) {
     };
 
     await fs.writeFile(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
-    console.log(`Wrote ${path.relative(projectRoot, manifestFile)} with ${files.length} CDN URLs.`);
+    console.log(`Wrote ${path.relative(projectRoot, manifestFile)} with ${merged.size} CDN URLs (${uploaded.size} uploaded now).`);
 }
 
 async function main() {
@@ -170,8 +194,13 @@ async function main() {
         return;
     }
 
+    if (mode === '--new') {
+        await uploadAll(files, folder, { onlyNew: true });
+        return;
+    }
+
     if (mode !== 'upload') {
-        throw new Error('Unknown option. Use --dry-run, --check, or no option to upload.');
+        throw new Error('Unknown option. Use --dry-run, --check, --new, or no option to upload.');
     }
 
     await uploadAll(files, folder);
