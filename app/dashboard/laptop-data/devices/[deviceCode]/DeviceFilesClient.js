@@ -34,6 +34,7 @@ const DEFAULT_RESULT = {
     pageSize: 100,
     totalFiles: 0,
     totalPages: 0,
+    totalBytes: null,
     files: [],
 };
 
@@ -54,10 +55,6 @@ export default function DeviceFilesClient({ deviceCode, requestedByDefault }) {
     const [folderRequesting, setFolderRequesting] = useState(false);
     const [viewMode, setViewMode] = useState('table');
     const [expandedFolders, setExpandedFolders] = useState({});
-    // Device-wide total size across ALL indexed files (not just this page).
-    const [totalBytes, setTotalBytes] = useState(null);
-    const [totalBytesLoading, setTotalBytesLoading] = useState(false);
-    const [totalBytesCapped, setTotalBytesCapped] = useState(false);
 
     const loadFiles = useCallback(async () => {
         const params = new URLSearchParams({
@@ -87,6 +84,7 @@ export default function DeviceFilesClient({ deviceCode, requestedByDefault }) {
                 pageSize: Number(data?.pageSize || pageSize),
                 totalFiles: Number(data?.totalFiles || 0),
                 totalPages: Number(data?.totalPages || 0),
+                totalBytes: getUpstreamTotalBytes(data),
                 files: Array.isArray(data?.files) ? data.files : [],
             });
         } catch (fetchError) {
@@ -99,69 +97,6 @@ export default function DeviceFilesClient({ deviceCode, requestedByDefault }) {
     useEffect(() => {
         loadFiles();
     }, [loadFiles]);
-
-    // Compute the total size of every indexed file for this device (respecting
-    // the active name/extension filter). Prefers a device-wide total from the
-    // API if it returns one; otherwise sums every page, capped for safety.
-    const loadTotalBytes = useCallback(async () => {
-        const SCAN_SIZE = 1000;   // files per scan request
-        const MAX_PAGES = 200;    // safety cap → up to 200k files
-        setTotalBytesLoading(true);
-        setTotalBytesCapped(false);
-        try {
-            let sum = 0;
-            let collected = 0;
-            let total = Infinity;
-            let pageNum = 1;
-            let capped = false;
-
-            while (pageNum <= MAX_PAGES) {
-                const params = new URLSearchParams({
-                    page: String(pageNum),
-                    pageSize: String(SCAN_SIZE),
-                });
-                if (query) params.append('query', query);
-                if (extension) params.append('extension', extension);
-
-                const res = await fetch(
-                    `/api/admin/devices/${encodeURIComponent(deviceCode)}/files?${params.toString()}`,
-                    { cache: 'no-store' }
-                );
-                const data = await res.json().catch(() => null);
-                if (!res.ok) throw new Error(data?.error || 'Unable to total device files.');
-
-                // If the backend already reports a device-wide total, trust it.
-                const upstreamTotal = Number(
-                    data?.totalBytes ?? data?.totalSizeBytes ?? data?.totalSize ?? 0
-                );
-                if (upstreamTotal > 0) {
-                    sum = upstreamTotal;
-                    collected = Number(data?.totalFiles || upstreamTotal);
-                    break;
-                }
-
-                const files = Array.isArray(data?.files) ? data.files : [];
-                for (const file of files) sum += Number(file.sizeBytes || 0);
-                collected += files.length;
-                total = Number(data?.totalFiles || collected);
-
-                if (files.length === 0 || collected >= total) break;
-                pageNum += 1;
-                if (pageNum > MAX_PAGES && collected < total) capped = true;
-            }
-
-            setTotalBytes(sum);
-            setTotalBytesCapped(capped);
-        } catch {
-            setTotalBytes(null);
-        } finally {
-            setTotalBytesLoading(false);
-        }
-    }, [deviceCode, query, extension]);
-
-    useEffect(() => {
-        loadTotalBytes();
-    }, [loadTotalBytes]);
 
     const visibleFiles = useMemo(() => result.files || [], [result.files]);
     const fileTree = useMemo(() => buildFileTree(visibleFiles), [visibleFiles]);
@@ -435,10 +370,8 @@ export default function DeviceFilesClient({ deviceCode, requestedByDefault }) {
                 <MetricCard icon={Filter} label="Page Size" value={formatNumber(result.pageSize || pageSize)} />
                 <MetricCard
                     icon={Database}
-                    label={activeFilters ? 'Total Size (filtered)' : 'Total Size'}
-                    value={totalBytesLoading && totalBytes === null
-                        ? '…'
-                        : `${formatBytes(totalBytes ?? stats.pageBytes)}${totalBytesCapped ? '+' : ''}`}
+                    label={result.totalBytes === null ? 'Loaded Size' : activeFilters ? 'Total Size (filtered)' : 'Total Size'}
+                    value={formatBytes(result.totalBytes ?? stats.pageBytes)}
                     compact
                 />
             </div>
@@ -755,35 +688,37 @@ export default function DeviceFilesClient({ deviceCode, requestedByDefault }) {
                     </div>
                 )}
 
-                <div className="flex flex-col gap-3 border-t border-border bg-muted/20 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="text-xs font-medium text-muted-foreground">
-                        Showing {formatNumber(visibleFiles.length)} of {formatNumber(result.totalFiles || 0)} indexed files
-                    </div>
+                {viewMode === 'table' && (
+                    <div className="flex flex-col gap-3 border-t border-border bg-muted/20 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="text-xs font-medium text-muted-foreground">
+                            Showing {formatNumber(visibleFiles.length)} of {formatNumber(result.totalFiles || 0)} indexed files
+                        </div>
 
-                    <div className="flex items-center justify-end gap-2">
-                        <button
-                            type="button"
-                            onClick={() => setPage((current) => Math.max(1, current - 1))}
-                            disabled={!canGoPrevious || loading}
-                            className="inline-flex h-9 items-center gap-2 rounded-full border border-border bg-background px-4 text-xs font-bold text-foreground transition hover:bg-muted/50 disabled:cursor-not-allowed disabled:opacity-45"
-                        >
-                            <ChevronLeft className="h-4 w-4" />
-                            Previous
-                        </button>
-                        <span className="rounded-full border border-border bg-background px-3 py-2 font-mono text-xs text-muted-foreground">
-                            {result.page || page} / {totalPages}
-                        </span>
-                        <button
-                            type="button"
-                            onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
-                            disabled={!canGoNext || loading}
-                            className="inline-flex h-9 items-center gap-2 rounded-full border border-border bg-background px-4 text-xs font-bold text-foreground transition hover:bg-muted/50 disabled:cursor-not-allowed disabled:opacity-45"
-                        >
-                            Next
-                            <ChevronRight className="h-4 w-4" />
-                        </button>
+                        <div className="flex items-center justify-end gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setPage((current) => Math.max(1, current - 1))}
+                                disabled={!canGoPrevious || loading}
+                                className="inline-flex h-9 items-center gap-2 rounded-full border border-border bg-background px-4 text-xs font-bold text-foreground transition hover:bg-muted/50 disabled:cursor-not-allowed disabled:opacity-45"
+                            >
+                                <ChevronLeft className="h-4 w-4" />
+                                Previous
+                            </button>
+                            <span className="rounded-full border border-border bg-background px-3 py-2 font-mono text-xs text-muted-foreground">
+                                {result.page || page} / {totalPages}
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
+                                disabled={!canGoNext || loading}
+                                className="inline-flex h-9 items-center gap-2 rounded-full border border-border bg-background px-4 text-xs font-bold text-foreground transition hover:bg-muted/50 disabled:cursor-not-allowed disabled:opacity-45"
+                            >
+                                Next
+                                <ChevronRight className="h-4 w-4" />
+                            </button>
+                        </div>
                     </div>
-                </div>
+                )}
             </section>
         </div>
     );
@@ -1013,6 +948,14 @@ function formatBytes(value) {
     const size = bytes / (1024 ** index);
 
     return `${size.toFixed(size >= 10 || index === 0 ? 0 : 1)} ${units[index]}`;
+}
+
+function getUpstreamTotalBytes(data) {
+    const rawValue = data?.totalBytes ?? data?.totalSizeBytes ?? data?.totalSize;
+    if (rawValue === undefined || rawValue === null || rawValue === '') return null;
+
+    const value = Number(rawValue);
+    return Number.isFinite(value) && value >= 0 ? value : null;
 }
 
 function formatDateTime(value) {

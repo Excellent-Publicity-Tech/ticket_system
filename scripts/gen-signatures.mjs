@@ -12,6 +12,11 @@
 //     Signature_John Doe.jpg                                 -> "John Doe"
 //     John Doe.jpg                                           -> "John Doe"
 // Files starting with "Copy of" or ending in " copy" are ignored as duplicates.
+//
+// The images are left out of the Railway deploy bundle (see .railwayignore)
+// because every signature is served from Cloudinary. When the folder is not
+// there, keep the committed lib/email-signatures.js rather than failing the
+// build or writing an empty list.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -26,7 +31,28 @@ function slugify(name) {
     return String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
-const files = fs.readdirSync(dir).filter((f) => /\.(jpe?g|png)$/i.test(f));
+function readImages() {
+    try {
+        return fs.readdirSync(dir).filter((f) => /\.(jpe?g|png)$/i.test(f));
+    } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+        return [];
+    }
+}
+
+const files = readImages();
+
+if (files.length === 0) {
+    const where = path.relative(root, dir);
+    const list = path.relative(root, outFile);
+    if (!fs.existsSync(outFile)) {
+        console.error(`No images in ${where} and no committed ${list} to fall back on.`);
+        process.exit(1);
+    }
+    console.warn(`No images in ${where} - keeping the committed ${list}.`);
+    console.warn('Run `npm run gen:signatures` locally after adding or removing an image.');
+    process.exit(0);
+}
 const seen = new Set();
 const out = [];
 

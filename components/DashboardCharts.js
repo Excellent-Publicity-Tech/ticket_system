@@ -10,7 +10,7 @@ const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884d8', '#82ca9d'
 export default function DashboardCharts({ data, userName }) {
     if (!data) return null;
 
-    const { tickets, inventory, kb, team } = data;
+    const { tickets, inventory, team } = data;
 
     // Calculate Satisfaction Rate (Resolved vs Total)
     const resolvedTickets = tickets.byStatus.find(s => s.name === 'RESOLVED')?.value || 0;
@@ -36,7 +36,7 @@ export default function DashboardCharts({ data, userName }) {
                             <p className="text-gray-300 text-sm font-medium mb-1">Overview</p>
                             <h2 className="text-3xl font-bold text-white mb-2">Welcome back, {userName || 'Admin'}</h2>
                             <p className="text-gray-300 max-w-md text-sm leading-relaxed">
-                                Here's what's happening with your support tickets and inventory today.
+                                Here&apos;s what&apos;s happening with your support tickets and inventory today.
                             </p>
                         </div>
                         <div className="mt-8">
@@ -81,7 +81,7 @@ export default function DashboardCharts({ data, userName }) {
             </div>
 
             {/* 2. Stats Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
                 {/* Card 1 */}
                 <div className="bg-[#0f172a] rounded-2xl p-5 border border-white/5 flex flex-col justify-between">
                     <div className="flex justify-between items-start mb-4">
@@ -115,22 +115,6 @@ export default function DashboardCharts({ data, userName }) {
                 </div>
 
                 {/* Card 3 */}
-                <div className="bg-[#0f172a] rounded-2xl p-5 border border-white/5 flex flex-col justify-between">
-                    <div className="flex justify-between items-start mb-4">
-                        <div>
-                            <p className="text-gray-400 text-xs font-medium uppercase tracking-wider">KB Articles</p>
-                            <h4 className="text-2xl font-bold text-white mt-1">{kb.total}</h4>
-                        </div>
-                        <div className="w-10 h-10 rounded-xl bg-blue-500 flex items-center justify-center text-white shadow-lg shadow-blue-500/30">
-                            📚
-                        </div>
-                    </div>
-                    <div className="text-xs text-gray-400">
-                        <span className="text-white font-bold">{kb.published}</span> Published
-                    </div>
-                </div>
-
-                {/* Card 4 */}
                 <div className="bg-[#0f172a] rounded-2xl p-5 border border-white/5 flex flex-col justify-between">
                     <div className="flex justify-between items-start mb-4">
                         <div>

@@ -421,7 +421,6 @@ The page includes:
 - SLA badge.
 - Similar resolved tickets for staff.
 - Status/delete actions.
-- Convert-to-knowledge-base action for resolved/closed tickets.
 
 Current gap: there is no `GET /api/tickets/{id}` JSON endpoint.
 
@@ -929,87 +928,6 @@ Errors:
 }
 ```
 
-## Convert Resolved Ticket To Knowledge Base
-
-Used on the ticket detail page for staff when ticket status is `RESOLVED` or `CLOSED`.
-
-```http
-POST /api/kb/convert
-Content-Type: application/json
-Cookie: access_token=<jwt>; refresh_token=<jwt>
-```
-
-### Request Body
-
-```json
-{
-  "ticketId": "ticket-uuid"
-}
-```
-
-### Success Response
-
-```json
-{
-  "article": {
-    "id": "article-uuid",
-    "title": "How to fix rapid laptop battery drain",
-    "summary": "A short summary of the issue and solution.",
-    "content": "# Problem\n\n...\n\n# Solution\n\n...",
-    "published": false,
-    "category": {
-      "id": "category-uuid",
-      "name": "Hardware"
-    },
-    "tags": [
-      {
-        "id": "tag-uuid",
-        "name": "battery"
-      }
-    ]
-  }
-}
-```
-
-Errors:
-
-```json
-{
-  "error": "Unauthorized"
-}
-```
-
-```json
-{
-  "error": "Forbidden"
-}
-```
-
-```json
-{
-  "error": "Ticket ID is required"
-}
-```
-
-```json
-{
-  "error": "Ticket not found"
-}
-```
-
-```json
-{
-  "error": "Only resolved tickets can be converted to articles"
-}
-```
-
-```json
-{
-  "error": "AI service is currently overloaded. Please try again in a few moments.",
-  "details": "..."
-}
-```
-
 ## Complete Create Ticket Flow
 
 1. User logs in.
@@ -1040,7 +958,6 @@ Errors:
 7. Staff can resolve with `resolutionDetails`.
 8. The audit tab calls `GET /api/tickets/{ticketId}/audit`.
 9. Staff sidebar calls `/api/ai/similar-tickets`.
-10. Staff can convert resolved tickets to KB article using `/api/kb/convert`.
 
 ## Important Notes For Mobile/API Clients
 

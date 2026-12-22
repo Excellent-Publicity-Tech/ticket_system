@@ -58,20 +58,7 @@ export async function GET() {
             }
         });
 
-        // 3. Knowledge Base Stats
-        const totalKBArticles = await prisma.knowledgeBaseArticle.count();
-        const publishedKBArticles = await prisma.knowledgeBaseArticle.count({
-            where: { published: true }
-        });
-        // Maybe group by category if possible
-        const kbByCategory = await prisma.knowledgeBaseArticle.groupBy({
-            by: ['categoryId'],
-            _count: {
-                id: true
-            }
-        });
-
-        // 4. Team Size
+        // 3. Team Size
         // Assuming team means Agents + Admins
         const teamSize = await prisma.user.count({
             where: {
@@ -98,11 +85,6 @@ export async function GET() {
                 byType: inventoryByType,
                 byBrand: inventoryByBrand,
                 dellLaptops: dellLaptops
-            },
-            kb: {
-                total: totalKBArticles,
-                published: publishedKBArticles,
-                byCategory: kbByCategory
             },
             team: {
                 size: teamSize,

@@ -24,7 +24,6 @@ export default async function UserDetailPage({ params }) {
             tickets: { orderBy: { createdAt: 'desc' }, take: 20 },
             comments: { include: { ticket: { select: { title: true } } }, orderBy: { createdAt: 'desc' }, take: 20 },
             inventory: { orderBy: { createdAt: 'desc' }, take: 20 },
-            knowledgeBaseArticles: { orderBy: { createdAt: 'desc' }, take: 20 },
             createdProposals: { orderBy: { createdAt: 'desc' }, take: 20 },
             assignedProposals: { orderBy: { createdAt: 'desc' }, take: 20 }
         }

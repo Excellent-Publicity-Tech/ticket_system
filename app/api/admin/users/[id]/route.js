@@ -45,10 +45,7 @@ export async function DELETE(request, { params }) {
                 data: { userId: null }
             });
 
-            // 3. KB articles authored by the user
-            await tx.knowledgeBaseArticle.deleteMany({ where: { createdById: id } });
-
-            // 4. Proposals created by or assigned to the user
+            // 3. Proposals created by or assigned to the user
             await tx.proposal.deleteMany({
                 where: { OR: [{ createdById: id }, { approverId: id }] }
             });

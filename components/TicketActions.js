@@ -122,7 +122,6 @@ export default function TicketActions({ ticketId, currentStatus, userRole }) {
                         <h3 className="text-xl font-bold text-white mb-2">Resolution Details</h3>
                         <p className="text-gray-400 text-sm mb-4">
                             Please provide a detailed description of how this issue was resolved.
-                            This information will be used to automatically generate a Knowledge Base article.
                         </p>
 
                         <form onSubmit={submitResolution}>

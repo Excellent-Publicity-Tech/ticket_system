@@ -22,10 +22,6 @@ const rulesByPage = [
         rules: "Hardware assets assigned to employees remain the property of the enterprise. Employees must report any loss, damage, or malfunction immediately. Upon leaving the company, all hardware must be returned in the condition it was assigned."
     },
     {
-        title: "Knowledge Base Content",
-        rules: "Internal knowledge base documentation must not be shared outside of the organization. Contributions to the KB must follow company formatting standards. Plagiarism or the posting of confidential intellectual property is prohibited."
-    },
-    {
         title: "Proposals & Approvals",
         rules: "All formal requests or asset requests must go through the standard proposal workflow. Submitting fraudulent claims, bypassing approval chains, or misrepresenting expenses is a violation of enterprise policy."
     }

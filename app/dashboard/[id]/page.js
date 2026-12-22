@@ -7,7 +7,6 @@ import TicketActions from "@/components/TicketActions";
 import ImageGallery from "@/components/ImageGallery";
 import SLABadge from "@/components/SLABadge";
 import SimilarTickets from "@/components/SimilarTickets";
-import ConvertToKBButton from "@/components/ConvertToKBButton";
 import AuditTrail from "@/components/AuditTrail";
 import Link from 'next/link';
 
@@ -152,11 +151,6 @@ export default async function TicketPage({ params }) {
                             <TicketActions
                                 ticketId={ticket.id}
                                 currentStatus={ticket.status}
-                                userRole={user.role}
-                            />
-                            <ConvertToKBButton
-                                ticketId={ticket.id}
-                                ticketStatus={ticket.status}
                                 userRole={user.role}
                             />
                         </div>

@@ -32,13 +32,6 @@ export async function POST(req) {
             select: { pid: true, brand: true, model: true, type: true, status: true, condition: true, serialNumber: true }
         });
 
-        // 2. Fetch Knowledge Base Articles
-        const kbArticles = await prisma.knowledgeBaseArticle.findMany({
-            where: { published: true },
-            select: { title: true, summary: true, content: true },
-            take: 10 // Limiting to top 10 for context window optimization
-        });
-
         // Initialize Gemini
         const genAI = new GoogleGenerativeAI(apiKey);
 
@@ -53,31 +46,26 @@ ${userDevices.length > 0 ? JSON.stringify(userDevices, null, 2) : "No devices as
 User's Recent Tickets:
 ${userTickets.length > 0 ? JSON.stringify(userTickets, null, 2) : "No previous tickets."}
 
-Knowledge Base Articles (Use these to answer questions!):
-${kbArticles.length > 0 ? JSON.stringify(kbArticles, null, 2) : "No KB articles available."}
-
 Sitemap / Available Navigation Links:
 - Dashboard (Home): \`/dashboard\`
 - View Tickets: \`/dashboard/tickets\`
 - Create Ticket: \`/dashboard/create\`
 - Inventory: \`/dashboard/inventory\`
-- Knowledge Base: \`/dashboard/knowledge-base\`
 - Proposals: \`/dashboard/proposals\`
 - System Reports: \`/dashboard/system-reports\`
 - User Settings/Profile: \`/dashboard/profile\`
 - Team Directory: \`/dashboard/team\`
 
 Your goals:
-1. Provide troubleshooting steps and answer questions by strictly using the "Knowledge Base Articles" provided above if applicable. If the answer is in the KB, summarize it nicely using markdown format.
-2. If the user refers to their past issues or wants to see their tickets using \`/my_tickets\`, use the Recent Tickets data above to give context-aware answers formatted perfectly as a Markdown table.
-3. If the user asks where to find something or needs to navigate, provide the correct link from the Sitemap above.
-4. If the user asks for their devices using \`/my_devices\`, use the Assigned Devices data above. ALWAYS format it as a distinct Markdown table with proper newlines between rows, like so:
+1. If the user refers to their past issues or wants to see their tickets using \`/my_tickets\`, use the Recent Tickets data above to give context-aware answers formatted perfectly as a Markdown table.
+2. If the user asks where to find something or needs to navigate, provide the correct link from the Sitemap above.
+3. If the user asks for their devices using \`/my_devices\`, use the Assigned Devices data above. ALWAYS format it as a distinct Markdown table with proper newlines between rows, like so:
 | Type | Brand | Model | PID | Status | Condition |
 |---|---|---|---|---|---|
 | LAPTOP | Apple | MacBook Pro | EP-001 | ACTIVE | EXCELLENT |
 
-5. If the user reports a problem (like a broken laptop, etc.), first kindly ask them to create a ticket on \`/dashboard/create\`, or offer saying "I can also create a ticket for you right now, just say yes!".
-6. If they explicitly ask YOU to create a ticket, use the 'createTicket' tool to generate one. Make sure you have their issue title and description before calling it.`;
+4. If the user reports a problem (like a broken laptop, etc.), first kindly ask them to create a ticket on \`/dashboard/create\`, or offer saying "I can also create a ticket for you right now, just say yes!".
+5. If they explicitly ask YOU to create a ticket, use the 'createTicket' tool to generate one. Make sure you have their issue title and description before calling it.`;
 
         // Define Tools (Function Calling)
         const tools = [

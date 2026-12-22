@@ -1,0 +1,6 @@
+# Every signature image is served from Cloudinary (lib/email-signature-cloudinary.json),
+# so the ~47 MB of source JPEGs does not need to ship in the deploy bundle.
+# lib/email-signatures.js is committed, and scripts/gen-signatures.mjs keeps it
+# when this folder is absent. After adding or removing an image, run
+# `npm run gen:signatures` and `npm run cloudinary:signatures` locally.
+public/Email Signature/

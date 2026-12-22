@@ -42,8 +42,6 @@ export default function AuthLayout({ children }) {
                             <Link href="/terms" className="hover:text-foreground transition-colors">Terms</Link>
                             <span className="w-1 h-1 rounded-full bg-border" />
                             <Link href="/policies" className="hover:text-foreground transition-colors">Privacy</Link>
-                            <span className="w-1 h-1 rounded-full bg-border" />
-                            <Link href="/kb" className="hover:text-foreground transition-colors">Help</Link>
                         </div>
                     </footer>
                 </div>

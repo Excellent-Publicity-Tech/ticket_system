@@ -28,9 +28,6 @@ export default function LandingNav() {
                     <div className="hidden md:flex items-center gap-6">
                         <SimpleViewToggle compact />
                         <ThemeToggle />
-                        <Link href="/kb" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors">
-                            Knowledge Base
-                        </Link>
                         <Link
                             href="/auth/login"
                             className="rounded-full bg-primary text-primary-foreground px-6 py-2 text-sm font-medium transition-all hover:opacity-90 border border-border shadow-sm"
@@ -60,13 +57,6 @@ export default function LandingNav() {
                         <div className="flex justify-center">
                             <SimpleViewToggle />
                         </div>
-                        <Link
-                            href="/kb"
-                            onClick={() => setIsMobileMenuOpen(false)}
-                            className="text-base font-medium text-foreground hover:text-primary transition-colors px-2 py-1"
-                        >
-                            Knowledge Base
-                        </Link>
                         <span className='flex justify-center gap-2 '>
                             <ThemeToggle />
                             <Link

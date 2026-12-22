@@ -227,7 +227,7 @@ export default function ChatbotClient({ user }) {
             },
             {
                 keywords: ['who are you', 'what are you', "what's your name"],
-                answer: "I am the AI Support Assistant. I can help answer questions from our Knowledge Base, guide you through the app, or create IT support tickets for you."
+                answer: "I am the AI Support Assistant. I can guide you through the app or help you create IT support tickets."
             },
             {
                 keywords: ['/create_ticket'],

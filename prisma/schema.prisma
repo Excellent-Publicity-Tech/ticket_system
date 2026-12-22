@@ -29,7 +29,6 @@ model User {
   tickets          Ticket[]
   comments         Comment[]
   inventory        InventoryItem[]
-  knowledgeBaseArticles KnowledgeBaseArticle[]
   auditLogs        AuditLog[]
   createdProposals Proposal[] @relation("CreatedProposals")
   assignedProposals Proposal[] @relation("ApproverProposals")
@@ -120,7 +119,6 @@ model Ticket {
   proposals       Proposal[]
   attachmentUrls  String[]
   auditLogs       AuditLog[]
-  knowledgeBaseArticles KnowledgeBaseArticle[]
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 }
@@ -335,7 +333,6 @@ model Category {
   icon        String?  // Emoji or icon identifier
   color       String?  // Hex color for UI
   tickets     Ticket[]
-  knowledgeBaseArticles KnowledgeBaseArticle[]
   createdAt   DateTime @default(now())
 }
 
@@ -344,7 +341,6 @@ model Tag {
   name      String      @unique // e.g., "urgent", "battery", "wifi"
   color     String?     // Hex color
   tickets   TicketTag[]
-  knowledgeBaseArticles KBArticleTag[]
   createdAt DateTime    @default(now())
 }
 
@@ -356,44 +352,6 @@ model TicketTag {
   createdAt DateTime @default(now())
 
   @@id([ticketId, tagId])
-}
-
-model KnowledgeBaseArticle {
-  id              String   @id @default(uuid())
-  title           String
-  content         String   @db.Text // Full article content
-  summary         String?  // Short description
-  
-  // Source tracking
-  originalTicketId String?
-  originalTicket   Ticket?  @relation(fields: [originalTicketId], references: [id], onDelete: SetNull)
-  
-  // Categorization
-  categoryId      String?
-  category        Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  tags            KBArticleTag[]
-  
-  // Engagement metrics
-  views           Int      @default(0)
-  upvotes         Int      @default(0)
-  
-  // Authorship
-  createdById     String
-  createdBy       User     @relation(fields: [createdById], references: [id])
-  
-  published       Boolean  @default(false)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-}
-
-model KBArticleTag {
-  articleId String
-  article   KnowledgeBaseArticle @relation(fields: [articleId], references: [id], onDelete: Cascade)
-  tagId     String
-  tag       Tag                  @relation(fields: [tagId], references: [id], onDelete: Cascade)
-  createdAt DateTime             @default(now())
-
-  @@id([articleId, tagId])
 }
 
 model AuditLog {

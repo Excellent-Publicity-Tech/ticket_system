@@ -3,10 +3,11 @@
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, Edit, Save, Activity, BookOpen, Package, MessageSquare, Ticket, FileText, Phone, MapPin, Building2, UserCheck, UserX, Upload, Trash2 } from 'lucide-react';
+import { ArrowLeft, Edit, Save, Activity, Package, MessageSquare, Ticket, FileText, Phone, MapPin, Building2, UserCheck, UserX, Upload, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { DEPARTMENTS, getDepartmentLabel } from '@/lib/departments';
+import { signatureImageFor } from '@/app/email-signature/SignaturePanel';
 
 // Mirrors signatureSlugify on the server so the link shown under the name field
 // is the one the upload actually gets.
@@ -27,10 +28,10 @@ export default function UserDetailClient({ currentUser, targetUser, signatures =
     const [sigSlug, setSigSlug] = useState(targetUser.signatureSlug || '');
     const [sigSaving, setSigSaving] = useState(false);
     const selectedSig = signatures.find((s) => s.slug === sigSlug) || null;
-    // Uploaded signatures carry their hosted URL; generated ones live in /public.
-    const sigImg = selectedSig
-        ? selectedSig.imageUrl || `/${encodeURI(`Email Signature/${selectedSig.file}`)}`
-        : null;
+    // Same resolution the signature page uses: hosted URL first, then the
+    // Cloudinary copy, then the file under /public. Going through it keeps this
+    // preview working with the source images left out of the deploy bundle.
+    const sigImg = selectedSig ? signatureImageFor('', selectedSig) : null;
     const suggestedSig = suggestedSlug ? signatures.find((s) => s.slug === suggestedSlug) : null;
 
     // Uploading a new/replacement signature image
@@ -245,7 +246,6 @@ export default function UserDetailClient({ currentUser, targetUser, signatures =
         { id: 'tickets', label: 'Tickets', icon: <Ticket className="w-4 h-4" />, count: targetUser.tickets.length },
         { id: 'comments', label: 'Comments', icon: <MessageSquare className="w-4 h-4" />, count: targetUser.comments.length },
         { id: 'inventory', label: 'Inventory', icon: <Package className="w-4 h-4" />, count: targetUser.inventory.length },
-        { id: 'kb', label: 'KB Articles', icon: <BookOpen className="w-4 h-4" />, count: targetUser.knowledgeBaseArticles.length },
         { id: 'proposals', label: 'Proposals', icon: <FileText className="w-4 h-4" />, count: targetUser.createdProposals.length + targetUser.assignedProposals.length }
     ];
 
@@ -693,21 +693,6 @@ export default function UserDetailClient({ currentUser, targetUser, signatures =
                                     )}
                                 </tbody>
                             </table>
-                        </div>
-                    )}
-
-                    {activeTab === 'kb' && (
-                        <div className="space-y-4">
-                            {targetUser.knowledgeBaseArticles.length === 0 ? (
-                                <div className="p-12 text-center rounded-2xl border border-border bg-card/50"><p className="text-sm font-bold text-muted-foreground">No KB articles written.</p></div>
-                            ) : (
-                                targetUser.knowledgeBaseArticles.map(kb => (
-                                    <div key={kb.id} onClick={() => router.push(`/dashboard/kb/${kb.id}`)} className="p-4 rounded-2xl border border-border bg-card shadow-sm cursor-pointer hover:border-foreground/30 transition-all">
-                                        <h3 className="font-semibold text-foreground mb-1">{kb.title}</h3>
-                                        <p className="text-sm text-muted-foreground line-clamp-2">{kb.summary || kb.content}</p>
-                                    </div>
-                                ))
-                            )}
                         </div>
                     )}
 

@@ -8,7 +8,7 @@ import {
     BarChart, Bar, ResponsiveContainer, Cell, Tooltip,
     AreaChart, Area, XAxis
 } from 'recharts';
-import { User, HelpCircle, Package, BookOpen } from 'lucide-react';
+import { User, HelpCircle, Package } from 'lucide-react';
 
 export default function DashboardClient({ user, tickets, stats, analyticsStats }) {
     const [activeTab, setActiveTab] = useState('overview');
@@ -400,7 +400,6 @@ export default function DashboardClient({ user, tickets, stats, analyticsStats }
                                             <ActionLink href="/dashboard/profile" label="Profile" Icon={User} />
                                             <ActionLink href="/dashboard/help" label="Help" Icon={HelpCircle} />
                                             <ActionLink href="/dashboard/inventory" label="Inventory" Icon={Package} />
-                                            <ActionLink href="/dashboard/knowledge-base" label="Wiki" Icon={BookOpen} />
                                         </div>
                                     </div>
 
