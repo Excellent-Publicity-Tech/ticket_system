@@ -1,25 +1,13 @@
 import { NextResponse } from 'next/server';
-import { v2 as cloudinary } from 'cloudinary';
 import { prisma } from '@/lib/prisma';
 import { getCurrentUser } from '@/lib/session';
 import { rateLimit } from '@/lib/rate-limit';
 import { signatureSlugify } from '@/lib/email-signature-store';
-
-cloudinary.config({
-    cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-    api_key: process.env.CLOUDINARY_API_KEY,
-    api_secret: process.env.CLOUDINARY_API_SECRET,
-});
+import { cloudinaryConfigured, uploadSignatureImage } from '@/lib/signature-upload';
 
 // Signature cards are small; anything bigger is a wrong file, not a big one.
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
-
-function uploadFolder() {
-    const folder = (process.env.CLOUDINARY_SIGNATURE_FOLDER || 'email-signatures').replace(/^\/+|\/+$/g, '');
-    // Same guard the upload script uses — the value becomes part of a public ID.
-    return /^[a-zA-Z0-9/_-]+$/.test(folder) ? folder : 'email-signatures';
-}
 
 /**
  * POST /api/admin/email-signatures
@@ -40,7 +28,7 @@ export async function POST(request) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
-    if (!process.env.CLOUDINARY_CLOUD_NAME || !process.env.CLOUDINARY_API_KEY || !process.env.CLOUDINARY_API_SECRET) {
+    if (!cloudinaryConfigured()) {
         return NextResponse.json(
             { error: 'Cloudinary is not configured on the server. Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET.' },
             { status: 500 },
@@ -79,23 +67,7 @@ export async function POST(request) {
         }
 
         const buffer = Buffer.from(await file.arrayBuffer());
-        const publicId = `${uploadFolder()}/uploaded/${slug}`;
-
-        const result = await new Promise((resolve, reject) => {
-            cloudinary.uploader
-                .upload_stream(
-                    {
-                        public_id: publicId,
-                        resource_type: 'image',
-                        // Overwrite so replacing a signature keeps one stable URL
-                        // instead of orphaning the previous asset.
-                        overwrite: true,
-                        invalidate: true,
-                    },
-                    (error, uploaded) => (error ? reject(error) : resolve(uploaded)),
-                )
-                .end(buffer);
-        });
+        const result = await uploadSignatureImage(buffer, slug);
 
         const record = {
             name,

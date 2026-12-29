@@ -81,6 +81,16 @@ npm run cloudinary:signatures:check
 npm run cloudinary:signatures
 ```
 
+Staff without a signature can make their own at `/email-signature/create`. The page
+needs no login: it draws their photo and details onto `public/signature-template.png`,
+or takes a finished card, and publishes it immediately. A repeated name is listed as
+"Name (2)".
+
+`/email-signature/[slug]/edit` changes the photo, details or whole image of an existing
+signature, also with no login or approval. Each change gets a new image URL and the
+previous one is kept and recorded in `AuditLog` (`entityType` `EmailSignature`), so it
+can be restored. Deleting an uploaded signature is done from the dashboard team page.
+
 See [Cloudinary setup for email signatures](docs/cloudinary-email-signatures.md)
 for signup, API credential, upload, security, and deployment instructions.
 

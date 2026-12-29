@@ -57,6 +57,13 @@ export default function EmailSignatureClient({ people }) {
                         </Link>
                     ))}
                 </div>
+
+                <p className="mt-4 text-center text-sm text-gray-500 dark:text-gray-400">
+                    Not on the list?{' '}
+                    <Link href="/email-signature/create" className="font-semibold text-[#7a1f5c] hover:underline dark:text-pink-400">
+                        Create your signature
+                    </Link>
+                </p>
             </div>
         </div>
     );
